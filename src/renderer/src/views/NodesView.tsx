@@ -181,7 +181,7 @@ export function NodesView() {
   }
 
   const open = async (node: string) => {
-    if (!inst || !user || connecting || purpose.trim().length < 8) return
+    if (!inst || !user || connecting) return
     setError(null)
     setOpening(true)
     try {
@@ -331,7 +331,7 @@ export function NodesView() {
                                 </select>
                               </div>
                               <div className="field">
-                                <label>Purpose (shown on the session)</label>
+                                <label>Purpose (optional, shown on the session)</label>
                                 <input
                                   className="input"
                                   placeholder="e.g. Check disk usage on the runtime node"
@@ -344,7 +344,7 @@ export function NodesView() {
                               <button
                                 type="button"
                                 className="btn primary"
-                                disabled={connecting || purpose.trim().length < 8}
+                                disabled={connecting}
                                 title={connecting && !opening ? WAIT : undefined}
                                 onClick={() => void open(n.name)}
                               >

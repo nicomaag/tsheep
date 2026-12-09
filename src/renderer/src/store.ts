@@ -71,6 +71,12 @@ export const useStore = create<State>((set, get) => ({
           if (isNew && event.session.openedBy !== 'ui') next.view = { kind: 'session', id: event.session.id }
           return next
         }
+        case 'attention': {
+          // The session is on screen now, so what was counted for it is seen.
+          const unseen = { ...s.unseen }
+          delete unseen[event.sessionId]
+          return { view: { kind: 'session', id: event.sessionId }, unseen }
+        }
         case 'session-removed': {
           const sessions = { ...s.sessions }
           delete sessions[event.sessionId]
@@ -83,8 +89,6 @@ export const useStore = create<State>((set, get) => ({
           const unseen = looking || s.entries[event.entry.id] ? s.unseen : { ...s.unseen, [event.entry.sessionId]: (s.unseen[event.entry.sessionId] ?? 0) + 1 }
           return { entries: { ...s.entries, [event.entry.id]: event.entry }, unseen }
         }
-        case 'attention':
-          return { view: { kind: 'session', id: event.sessionId } }
         case 'secrets':
           return { secrets: event.secrets }
         case 'entry-chunk': {
