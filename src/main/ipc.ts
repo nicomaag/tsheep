@@ -7,9 +7,11 @@ import { answerApproval } from './approvals'
 import { config, configDiagnostics, setNodeShell } from './config'
 import { bus } from './events'
 import { installations } from './installations'
-import { logDir } from './log'
+import { log, logDir } from './log'
+import { askNode } from './suggest'
 import { startLogin } from './login'
 import { connectCommand, mcpStatus, restartMcp } from './mcp'
+import { scrub } from './scrub'
 import { secrets } from './secrets'
 import { sessions } from './sessions'
 
@@ -70,6 +72,15 @@ export function registerIpc(): void {
   // A command the person typed: no approval from that same person, no Claude behind it.
   ipcMain.handle(IPC.SESSIONS_RUN, (_e, sessionId: string, command: string) => {
     sessions.start(sessionId, command, 'Typed in tsheep', YOU, TYPED_TIMEOUT_MS, { byPerson: true })
+  })
+  ipcMain.handle(IPC.SUGGEST_TYPED, () => history.typed())
+  ipcMain.handle(IPC.SUGGEST_ASK, (_e, sessionId: string, done: string[], cur: string) => askNode(sessionId, done, cur))
+  ipcMain.handle(IPC.SUGGEST_STOP, (_e, sessionId: string) => sessions.stopProbe(sessionId))
+  // What was typed goes into the log on purpose, but never a value tsheep knows as a secret.
+  ipcMain.handle(IPC.SUGGEST_LOG, (_e, message: string, data: Record<string, unknown>) => {
+    const known = secrets.values()
+    const clean = (v: unknown): unknown => (typeof v === 'string' ? scrub(v, known) : Array.isArray(v) ? v.map(clean) : v)
+    log('suggest', message, Object.fromEntries(Object.entries(data).map(([k, v]) => [k, clean(v)])))
   })
   ipcMain.handle(IPC.HISTORY_SEARCH, (_e, filter: HistoryFilter) => history.search(filter))
   ipcMain.handle(IPC.HISTORY_EXPORT, async (e, filter: HistoryFilter, kind: 'md' | 'jsonl') => {

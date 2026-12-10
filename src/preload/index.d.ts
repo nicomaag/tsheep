@@ -16,6 +16,7 @@ import type {
   TshNode,
   UpdateInstallationInput,
 } from '../shared/types'
+import type { SuggestAnswer } from '../shared/suggest'
 
 export type TsheepApi = {
   snapshot: () => Promise<Snapshot>
@@ -46,6 +47,12 @@ export type TsheepApi = {
     setMode: (id: string, mode: SessionMode) => Promise<Session>
     run: (id: string, command: string) => Promise<void>
     stop: (entryId: string) => Promise<boolean>
+  }
+  suggest: {
+    typed: () => Promise<{ line: string; at: number }[]>
+    ask: (sessionId: string, done: string[], cur: string) => Promise<SuggestAnswer>
+    stop: (sessionId: string) => Promise<void>
+    log: (message: string, data: Record<string, unknown>) => Promise<void>
   }
   history: {
     search: (filter: HistoryFilter) => Promise<HistoryResult>

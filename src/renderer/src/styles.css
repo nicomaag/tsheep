@@ -1240,7 +1240,6 @@ code,
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 14px;
   padding: 6px 8px 6px 12px;
   background: var(--code-bg);
   border: 1px solid var(--border);
@@ -1256,6 +1255,85 @@ code,
   background: transparent;
   border: none;
   box-shadow: none;
+}
+.composer-wrap {
+  position: relative;
+  margin-bottom: 14px;
+}
+.composer-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+/* The grey rest of a suggestion, drawn at the same place as the field's text. */
+.composer-ghost {
+  position: absolute;
+  inset: 0;
+  padding: 0 9px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 28px;
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+}
+.composer-ghost .typed {
+  visibility: hidden;
+}
+.composer-ghost .word {
+  color: var(--muted);
+}
+.composer-ghost .line {
+  color: var(--muted);
+  opacity: 0.55;
+}
+.suggest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+.suggest-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+}
+.suggest-item.sel {
+  background: var(--accent-soft);
+}
+.suggest-text {
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.suggest-text b {
+  color: var(--accent);
+  font-weight: 600;
+}
+.suggest-desc {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.suggest-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
 }
 .composer-error {
   flex-basis: 100%;

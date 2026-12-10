@@ -108,6 +108,25 @@ it, so parallel work takes a second session.
 Above the timeline of each session you can type commands yourself. They run like Claude's,
 with the node's settings, and need no approval, since you are the one who would approve them.
 
+## Suggestions while you type
+
+The field for your own commands suggests the next word. **Tab** takes it, **→** takes the whole
+earlier line shown in grey, **↓** goes into the list.
+
+- **From your history, at once:** what you typed before at exactly this place, the more often and
+  the more recently the higher. `kubectl ` offers `get` before `logs` if that is what you use; after
+  a pipe the words count from the pipe, so `grep` comes back there.
+- **From the node, in the background:** the programs it has (first word), the files of a folder
+  (a word with a `/`), and for `kubectl`, `helm`, `kubeadm`, `docker`, `flux` and `argocd` whatever
+  the tool itself completes (`<tool> __complete …`), live namespaces and pod names included. A
+  generated name from your history that the node no longer lists is dropped.
+
+The node is asked only when the shell is free and typing rests for a moment, as a read-only
+command that is no entry and not in the history. It never holds you up: Enter stops a question
+that is still running and your command goes first, and a question without an answer after eight
+seconds is stopped and left alone for five minutes. Answers are kept, slow ones longer. Other tools
+(`systemctl`, …) get suggestions from your history only.
+
 ## History
 
 **History** in the sidebar searches every kept day: text in description, command, output or
@@ -135,6 +154,11 @@ day to `logs/` in its data folder (kept two weeks): each `tsh login` with what t
 shell connecting, connected, failing or closing with tsh's stderr, and each MCP tool call with
 who, target and duration. No command text and no output; those are in the history. Use it to find
 out afterwards why a login or a shell hung.
+
+The one exception are the `[suggest]` lines, there to judge the suggestions from real use: each
+question to a node with its duration, each suggestion you took (its place in the list, from
+history or node), each word you typed by hand with the place it had in the list, and each line
+you ran with how many keys you typed and how many characters came from suggestions.
 
 ## Secrets
 

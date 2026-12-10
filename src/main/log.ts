@@ -6,6 +6,10 @@
  * tsheep did and what tsh answered (logins, shells connecting and closing, MCP
  * tool calls with their duration), never a command's text or output: those are
  * in the history, already scrubbed.
+ *
+ * One exception, the "suggest" lines: they record what the person typed into a
+ * shell themselves, which suggestions were on offer and which one was taken,
+ * so the suggestions can be judged and improved from real use.
  */
 import { appendFileSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,7 +25,7 @@ export function logDir(): string {
   return d
 }
 
-export function log(area: 'app' | 'login' | 'shell' | 'mcp', message: string, data?: Record<string, unknown>): void {
+export function log(area: 'app' | 'login' | 'shell' | 'mcp' | 'suggest', message: string, data?: Record<string, unknown>): void {
   if (!config.settings().diagnosticLog) return
   try {
     const dir = logDir()

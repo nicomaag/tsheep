@@ -42,12 +42,14 @@ type Live = {
   current: string | null
   /** Queued entries stopped before their turn came. */
   cancelled: Set<string>
+  /** A suggestion question is on the node right now; a real command stops it. */
+  probing: boolean
 }
 
 export type RunOptions = { byPerson?: boolean }
 
 function newLive(session: Session): Live {
-  return { session, shell: null, idle: null, chain: Promise.resolve(), current: null, cancelled: new Set() }
+  return { session, shell: null, idle: null, chain: Promise.resolve(), current: null, cancelled: new Set(), probing: false }
 }
 
 const live = new Map<string, Live>()
@@ -193,6 +195,8 @@ export const sessions = {
     const found = probe?.stdout ?? ''
     if (/\/bash\s*$/m.test(found)) shell.interpreter = 'bash'
     if (/\/setsid\s*$/m.test(found)) shell.group = true
+    // The shell may have ended during that probe; onDeath has closed the session then.
+    if (shell.dead) throw new Error(session.error ?? 'shell closed')
     shell.ready = true
     session.interpreter = shell.interpreter
     session.state = 'ready'
@@ -333,6 +337,30 @@ export const sessions = {
       writeFileSync(localPath, data)
       return { ...got, stdout: `downloaded ${mb(data.length)} to ${localPath}, sha256 ${sum}` }
     })
+  },
+
+  /**
+   * Asks the node something for the suggestions, only while the shell has
+   * nothing else to do: no entry, no history, no busy state, and the idle
+   * timer does not move. Null when the shell is in use. A real command that
+   * arrives meanwhile stops it and goes first.
+   */
+  async probe(sessionId: string, command: string, timeoutMs: number): Promise<ShellResult | null> {
+    const l = live.get(sessionId)
+    if (!l?.shell?.ready || l.shell.dead || l.current || l.probing || l.session.state !== 'ready') return null
+    l.probing = true
+    try {
+      return await l.shell.run(command, timeoutMs, undefined, nodeShellFor(config.settings().nodeShell, l.session.node))
+    } catch {
+      return null
+    } finally {
+      l.probing = false
+    }
+  },
+
+  stopProbe(sessionId: string): void {
+    const l = live.get(sessionId)
+    if (l?.probing) l.shell?.stop()
   },
 
   /** Re-applies the node rules to open sessions after the rules changed. */
@@ -516,6 +544,8 @@ function inTurn(l: Live, entry: Entry, work: (shell: Shell) => Promise<ShellResu
       return { ...entry }
     }
     l.current = entry.id
+    // The command waits behind a suggestion question in the shell: end that one.
+    if (l.probing) shell.stop()
     entry.startedAt = Date.now()
     l.session.state = 'busy'
     publish(l.session)

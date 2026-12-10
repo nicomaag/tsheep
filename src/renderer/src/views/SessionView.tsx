@@ -1,10 +1,11 @@
-import { Check, ChevronDown, ChevronRight, Clock, Eye, EyeOff, KeyRound, Loader2, Play, ShieldAlert, Square, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Clock, Eye, EyeOff, KeyRound, Loader2, ShieldAlert, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Entry } from '@shared/types'
 import { Badge, ByChip, CopyButton, Dot, ModeToggle, ShellBadges, TopBar } from '../components/ui'
 import { Colored } from '../components/Colored'
 import { ago, clock, duration, stripAnsi } from '../format'
 import { useEntriesFor, useStore } from '../store'
+import { Composer } from './Composer'
 
 export function SessionView({ id }: { id: string }) {
   const platform = useStore((s) => s.platform)
@@ -114,59 +115,6 @@ export function SessionView({ id }: { id: string }) {
         </div>
       </div>
     </>
-  )
-}
-
-/**
- * A command of the person's own, typed into this shell. It runs like any
- * other (in its own child shell, with the node's settings) but needs no
- * approval: the person approving would be the person typing.
- */
-function Composer({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
-  const [command, setCommand] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [past, setPast] = useState<string[]>([])
-  const [back, setBack] = useState(-1)
-  const send = () => {
-    const c = command.trim()
-    if (!c) return
-    setError(null)
-    window.tsheep.sessions.run(sessionId, c).then(
-      () => {
-        setPast((p) => [c, ...p.filter((x) => x !== c)].slice(0, 50))
-        setBack(-1)
-        setCommand('')
-      },
-      (e: Error) => setError(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')),
-    )
-  }
-  return (
-    <div className="composer">
-      <span className="prompt">$</span>
-      <input
-        className="input mono"
-        placeholder="Run a command yourself. Enter runs it, ↑ brings back the last ones"
-        value={command}
-        disabled={disabled}
-        spellCheck={false}
-        onChange={(e) => setCommand(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            send()
-          } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && past.length) {
-            e.preventDefault()
-            const next = Math.max(-1, Math.min(past.length - 1, back + (e.key === 'ArrowUp' ? 1 : -1)))
-            setBack(next)
-            setCommand(next === -1 ? '' : past[next])
-          }
-        }}
-      />
-      <button type="button" className="btn sm" onClick={send} disabled={disabled || !command.trim()}>
-        <Play size={12} /> Run
-      </button>
-      {error ? <div className="composer-error">{error}</div> : null}
-    </div>
   )
 }
 

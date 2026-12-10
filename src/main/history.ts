@@ -56,6 +56,16 @@ export const history = {
     return { sessions: [...sessions.values()], entries: list }
   },
 
+  /** The one-line commands the person typed in the window themselves, without their output. */
+  typed(days = 90): { line: string; at: number }[] {
+    const out: { line: string; at: number }[] = []
+    for (const e of read(days).entries.values()) {
+      const line = e.command.trim().replace(/\s+/g, ' ')
+      if (e.by === 'you' && !e.command.trim().includes('\n') && line.length <= 400) out.push({ line, at: e.requestedAt })
+    }
+    return out
+  },
+
   /** Finished commands matching the filter, newest first, across the kept days. */
   search(f: HistoryFilter): HistoryResult {
     const { sessions, entries, days } = read(f.days > 0 ? f.days : Infinity)

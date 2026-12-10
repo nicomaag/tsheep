@@ -30,6 +30,12 @@ const api = {
     run: (id: string, command: string) => ipcRenderer.invoke(IPC.SESSIONS_RUN, id, command),
     stop: (entryId: string) => ipcRenderer.invoke(IPC.ENTRIES_STOP, entryId),
   },
+  suggest: {
+    typed: () => ipcRenderer.invoke(IPC.SUGGEST_TYPED),
+    ask: (sessionId: string, done: string[], cur: string) => ipcRenderer.invoke(IPC.SUGGEST_ASK, sessionId, done, cur),
+    stop: (sessionId: string) => ipcRenderer.invoke(IPC.SUGGEST_STOP, sessionId),
+    log: (message: string, data: Record<string, unknown>) => ipcRenderer.invoke(IPC.SUGGEST_LOG, message, data),
+  },
   history: {
     search: (filter: HistoryFilter) => ipcRenderer.invoke(IPC.HISTORY_SEARCH, filter),
     export: (filter: HistoryFilter, kind: 'md' | 'jsonl') => ipcRenderer.invoke(IPC.HISTORY_EXPORT, filter, kind),
