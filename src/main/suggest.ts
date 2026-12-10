@@ -5,6 +5,8 @@
  */
 import { parseAnswer, question, type SuggestAnswer } from '@shared/suggest'
 import { log } from './log'
+import { scrub } from './scrub'
+import { secrets } from './secrets'
 import { sessions } from './sessions'
 
 /** A question that takes longer than this is stopped; the window then leaves that question alone for a while. */
@@ -31,6 +33,7 @@ export async function askNode(sessionId: string, done: string[], cur: string): P
   const ms = Date.now() - started
   const status = !r ? 'busy' : r.timedOut ? 'timeout' : r.stopped ? 'stopped' : 'ok'
   const items = r && status === 'ok' ? parseAnswer(what, r.stdout) : []
-  log('suggest', 'asked the node', { node: session.node, key: what.key, status, ms, items: items.length })
+  // The key holds the words typed so far: never with a value tsheep knows as a secret.
+  log('suggest', 'asked the node', { node: session.node, key: scrub(what.key, secrets.values()), status, ms, items: items.length })
   return status === 'ok' ? { status, items, ms } : { status, ms }
 }
