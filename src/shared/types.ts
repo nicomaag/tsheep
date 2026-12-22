@@ -1,3 +1,16 @@
+/** Id of the built-in installation that holds the SSH hosts: ~/.ssh/config plus the ones kept in tsheep. */
+export const SSH_ID = 'ssh'
+
+/** An SSH host kept in tsheep itself, next to the ones from ~/.ssh/config. */
+export type SshHost = {
+  name: string
+  host: string
+  user: string
+  port: number
+  /** null: ssh takes the default keys and the agent. */
+  identityFile: string | null
+}
+
 /** One tsh binary together with the TELEPORT_HOME it reads its profiles from. */
 export type Installation = {
   id: string
@@ -37,6 +50,8 @@ export type TshNode = {
   hostname: string
   addr: string
   labels: Record<string, string>
+  /** The one login an SSH alias has. Not set on Teleport nodes, where the person picks. */
+  user?: string
 }
 
 export type SessionMode = 'free' | 'approve'
@@ -200,6 +215,7 @@ export type Settings = {
   nodeRules: NodeRule[]
   /** Shell settings per node, keyed by the lower-cased canonical node name. */
   nodeShell: Record<string, NodeShell>
+  sshHosts: SshHost[]
   /**
    * A local Claude session registry (Nico's claude-session-registry) that
    * answers /api/state with session titles. Empty disables the lookup.
@@ -281,6 +297,7 @@ export const DEFAULT_SETTINGS: Settings = {
   openAtLogin: false,
   nodeRules: [],
   nodeShell: {},
+  sshHosts: [],
   sessionRegistryUrl: 'http://localhost:47870',
   diagnosticLog: false,
   attentionWindow: 'front',

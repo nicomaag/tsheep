@@ -12,6 +12,9 @@ export const IPC = {
   NODES_LIST: 'nodes:list',
   NODES_SET_SHELL: 'nodes:setShell',
 
+  SSH_SAVE: 'ssh:save',
+  SSH_REMOVE: 'ssh:remove',
+
   SESSIONS_OPEN: 'sessions:open',
   SESSIONS_CLOSE: 'sessions:close',
   SESSIONS_SET_MODE: 'sessions:setMode',

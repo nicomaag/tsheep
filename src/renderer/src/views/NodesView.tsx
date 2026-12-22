@@ -1,9 +1,10 @@
 import { ArrowRight, KeyRound, Loader2, Plus, RefreshCw, Search, Server, Settings2, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { ENV_KEY, matchNodeRule, nodeShellFor, type TshNode } from '@shared/types'
+import { ENV_KEY, matchNodeRule, nodeShellFor, SSH_ID, type TshNode } from '@shared/types'
 import { Badge, TopBar } from '../components/ui'
-import { until } from '../format'
+import { ipcMessage, until } from '../format'
 import { useSessionList, useStore } from '../store'
+import { SshHostForm } from './SshHostForm'
 
 /**
  * The mode for one node, right on its row. Saved as a rule with the exact
@@ -125,9 +126,11 @@ export function NodesView() {
   const [user, setUser] = useState('')
   const [purpose, setPurpose] = useState('')
   const [opening, setOpening] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [loginBusy, setLoginBusy] = useState(false)
 
   const inst = installations.find((i) => i.id === instId) ?? installations[0] ?? null
+  const isSsh = inst?.id === SSH_ID
   const status = inst ? statuses[inst.id] : undefined
   const sessions = useSessionList()
   // One MFA prompt at a time: a second tsh ssh while one still waits for its
@@ -149,7 +152,7 @@ export function NodesView() {
       .then(setNodes)
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false))
-  }, [inst?.id, status?.loggedIn])
+  }, [inst?.id, status?.loggedIn, settings.sshHosts])
 
   // The login belongs to the installation: switching from one whose logins are
   // root/ubuntu to one with only ec2-user must not keep "root".
@@ -180,19 +183,19 @@ export function NodesView() {
     void window.tsheep.installations.login(inst.id, status?.user ?? null).finally(() => setLoginBusy(false))
   }
 
-  const open = async (node: string) => {
-    if (!inst || !user || connecting) return
+  const open = async (node: TshNode) => {
+    const login = node.user ?? user
+    if (!inst || !login || connecting) return
     setError(null)
     setOpening(true)
     try {
-      const session = await window.tsheep.sessions.open({ installationId: inst.id, node, user, purpose: purpose.trim(), mode: settings.defaultMode })
+      const session = await window.tsheep.sessions.open({ installationId: inst.id, node: node.name, user: login, purpose: purpose.trim(), mode: settings.defaultMode })
       setView({ kind: 'session', id: session.id })
       setPurpose('')
       setPicked(null)
     } catch (e) {
-      // Electron puts "Error invoking remote method …" in front; a connect the
-      // person cancelled themselves is not an error to show.
-      const message = (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+      // A connect the person cancelled themselves is not an error to show.
+      const message = ipcMessage(e as Error)
       setError(message.includes('closed in tsheep') ? null : message)
     } finally {
       setOpening(false)
@@ -202,6 +205,11 @@ export function NodesView() {
   return (
     <>
       <TopBar title="Nodes" platform={platform}>
+        {isSsh ? (
+          <button type="button" className="btn sm primary" onClick={() => setAdding((v) => !v)}>
+            <Plus size={13} /> Add host
+          </button>
+        ) : null}
         {inst ? (
           <button type="button" className="btn sm" onClick={refresh} disabled={loading}>
             <RefreshCw size={13} className={loading ? 'spin' : ''} /> Refresh
@@ -210,7 +218,7 @@ export function NodesView() {
       </TopBar>
       <div className="main-scroll">
         <div className="content stack" style={{ gap: 14 }}>
-          {installations.length === 0 ? (
+          {isSsh && installations.length === 1 ? (
             <div className="empty card">
               <Server size={20} />
               <h3>No tsh installation registered</h3>
@@ -219,151 +227,168 @@ export function NodesView() {
                 Open Installations
               </button>
             </div>
-          ) : (
-            <>
-              <div className="row wrap">
-                <div className="tabs">
-                  {installations.map((i) => (
-                    <button key={i.id} type="button" className={`tab${inst?.id === i.id ? ' active' : ''}`} onClick={() => setInstId(i.id)}>
-                      {i.name}
-                    </button>
-                  ))}
-                </div>
-                <span className="grow" />
-                {status?.loggedIn ? (
-                  <span className="row small muted">
-                    <Badge tone="green">logged in</Badge> {status.user} · {inst?.cluster ?? inst?.proxy} · {until(status.validUntil)}
-                  </span>
-                ) : (
-                  <span className="row small">
-                    <Badge tone="amber">{status?.error ?? 'status unknown'}</Badge>
-                    <button type="button" className="btn sm" onClick={login} disabled={loginBusy}>
-                      {loginBusy ? <Loader2 size={13} className="spin" /> : <KeyRound size={13} />} tsh login
-                    </button>
-                  </span>
-                )}
-              </div>
+          ) : null}
+          <div className="row wrap">
+            <div className="tabs">
+              {installations.map((i) => (
+                <button key={i.id} type="button" className={`tab${inst?.id === i.id ? ' active' : ''}`} onClick={() => setInstId(i.id)}>
+                  {i.name}
+                </button>
+              ))}
+            </div>
+            <span className="grow" />
+            {isSsh ? (
+              <span className="small muted">~/.ssh/config, read only, and hosts kept in tsheep</span>
+            ) : status?.loggedIn ? (
+              <span className="row small muted">
+                <Badge tone="green">logged in</Badge> {status.user} · {inst?.cluster ?? inst?.proxy} · {until(status.validUntil)}
+              </span>
+            ) : (
+              <span className="row small">
+                <Badge tone="amber">{status?.error ?? 'status unknown'}</Badge>
+                <button type="button" className="btn sm" onClick={login} disabled={loginBusy}>
+                  {loginBusy ? <Loader2 size={13} className="spin" /> : <KeyRound size={13} />} tsh login
+                </button>
+              </span>
+            )}
+          </div>
 
-              {status?.loggedIn ? (
-                <>
-                  <div className="row">
-                    <Search size={14} className="muted" />
-                    <input className="input" placeholder="Filter nodes by name or label" value={query} onChange={(e) => setQuery(e.target.value)} />
-                  </div>
-                  {error ? <div className="notice red">{error}</div> : null}
-                  {pendingShell ? (
-                    <div className="notice amber">
-                      <Loader2 size={15} className="spin" />
-                      <span className="grow">
-                        Connecting to {pendingShell.target}, waiting for your MFA approval. Other shells can be opened once this one is connected.
-                      </span>
-                      <button type="button" className="btn sm" onClick={() => void window.tsheep.sessions.close(pendingShell.id)}>
-                        Cancel
-                      </button>
-                    </div>
-                  ) : null}
-                  <div className="card node-list">
-                    {loading && !nodes ? (
-                      <div className="empty">
-                        <Loader2 size={18} className="spin" />
-                        <div style={{ marginTop: 8 }}>Asking tsh for nodes…</div>
-                      </div>
-                    ) : null}
-                    {nodes && filtered.length === 0 ? <div className="empty">No nodes match.</div> : null}
-                    {filtered.map((n) => {
-                      const existing = openOn(n.name)
-                      return (
-                        <div key={n.name}>
-                          <div className="node-row">
-                            <Server size={15} className="muted" />
-                            <div className="grow">
-                              <div className="node-name">{n.name}</div>
-                              <div className="node-labels">
-                                {Object.entries(n.labels)
-                                  .slice(0, 6)
-                                  .map(([k, v]) => (
-                                    <span key={k} className="badge mono">
-                                      {k}={v}
-                                    </span>
-                                  ))}
-                              </div>
-                            </div>
-                            <NodeModePicker node={n.name} />
-                            <NodeShellButton node={n.name} open={configuring === n.name} onToggle={() => setConfiguring(configuring === n.name ? null : n.name)} />
-                            {existing && picked !== n.name ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn icon sm ghost"
-                                  onClick={() => setPicked(n.name)}
-                                  disabled={connecting}
-                                  title={connecting ? WAIT : 'Open another shell on this node, e.g. as another login'}
-                                >
-                                  <Plus size={14} />
-                                </button>
-                                <button type="button" className="btn sm" onClick={() => setView({ kind: 'session', id: existing.id })} title={`${existing.target} · ${existing.purpose}`}>
-                                  Go to session <ArrowRight size={13} />
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className={`btn sm${picked === n.name ? '' : ' primary'}`}
-                                onClick={() => setPicked(picked === n.name ? null : n.name)}
-                                disabled={connecting}
-                                title={connecting ? WAIT : undefined}
-                              >
-                                {picked === n.name ? 'Cancel' : 'Open shell'}
-                              </button>
-                            )}
-                          </div>
-                          {configuring === n.name ? <NodeShellPanel node={n.name} /> : null}
-                          {picked === n.name ? (
-                            <div className="node-open">
-                              <div className="field">
-                                <label>Login as</label>
-                                <select className="select" value={user} onChange={(e) => setUser(e.target.value)}>
-                                  {(status.logins.length ? status.logins : [user]).map((l) => (
-                                    <option key={l} value={l}>
-                                      {l}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div className="field">
-                                <label>Purpose (optional, shown on the session)</label>
-                                <input
-                                  className="input"
-                                  placeholder="e.g. Check disk usage on the runtime node"
-                                  value={purpose}
-                                  onChange={(e) => setPurpose(e.target.value)}
-                                  onKeyDown={(e) => e.key === 'Enter' && void open(n.name)}
-                                  autoFocus
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                className="btn primary"
-                                disabled={connecting}
-                                title={connecting && !opening ? WAIT : undefined}
-                                onClick={() => void open(n.name)}
-                              >
-                                {opening ? <Loader2 size={13} className="spin" /> : null} Open
-                              </button>
-                            </div>
-                          ) : null}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </>
-              ) : (
+          {isSsh && adding ? (
+            <div className="card card-pad">
+              <SshHostForm onDone={() => setAdding(false)} />
+            </div>
+          ) : null}
+
+          {status?.loggedIn ? (
+            <>
+              <div className="row">
+                <Search size={14} className="muted" />
+                <input className="input" placeholder="Filter nodes by name or label" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </div>
+              {error ? <div className="notice red">{error}</div> : null}
+              {pendingShell ? (
                 <div className="notice amber">
-                  <KeyRound size={15} />
-                  <span>{inst?.name} has no valid certificate. Press “tsh login”, approve MFA in the browser, and the nodes appear here.</span>
+                  <Loader2 size={15} className="spin" />
+                  <span className="grow">
+                    Connecting to {pendingShell.target}{pendingShell.installationId === SSH_ID ? '' : ', waiting for your MFA approval'}. Other shells can be opened once this one is connected.
+                  </span>
+                  <button type="button" className="btn sm" onClick={() => void window.tsheep.sessions.close(pendingShell.id)}>
+                    Cancel
+                  </button>
                 </div>
-              )}
+              ) : null}
+              <div className="card node-list">
+                {loading && !nodes ? (
+                  <div className="empty">
+                    <Loader2 size={18} className="spin" />
+                    <div style={{ marginTop: 8 }}>{isSsh ? 'Reading ~/.ssh/config…' : 'Asking tsh for nodes…'}</div>
+                  </div>
+                ) : null}
+                {nodes && filtered.length === 0 ? <div className="empty">{isSsh && !nodes.length ? 'No SSH hosts yet. Add one here, or let your Claude do it.' : 'No nodes match.'}</div> : null}
+                {filtered.map((n) => {
+                  const existing = openOn(n.name)
+                  const kept = isSsh ? settings.sshHosts.find((h) => h.name === n.name) : undefined
+                  return (
+                    <div key={n.name}>
+                      <div className="node-row">
+                        <Server size={15} className="muted" />
+                        <div className="grow">
+                          <div className="node-name">{n.name}</div>
+                          <div className="node-labels">
+                            {n.user ? (
+                              <span className="badge mono">
+                                {n.user}@{n.addr}
+                              </span>
+                            ) : null}
+                            {kept ? <span className="badge">kept in tsheep</span> : null}
+                            {Object.entries(n.labels)
+                              .slice(0, 6)
+                              .map(([k, v]) => (
+                                <span key={k} className="badge mono">
+                                  {k}={v}
+                                </span>
+                              ))}
+                          </div>
+                        </div>
+                        <NodeModePicker node={n.name} />
+                        <NodeShellButton node={n.name} open={configuring === n.name} onToggle={() => setConfiguring(configuring === n.name ? null : n.name)} />
+                        {existing && picked !== n.name ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn icon sm ghost"
+                              onClick={() => setPicked(n.name)}
+                              disabled={connecting}
+                              title={connecting ? WAIT : 'Open another shell on this node, e.g. as another login'}
+                            >
+                              <Plus size={14} />
+                            </button>
+                            <button type="button" className="btn sm" onClick={() => setView({ kind: 'session', id: existing.id })} title={`${existing.target} · ${existing.purpose}`}>
+                              Go to session <ArrowRight size={13} />
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`btn sm${picked === n.name ? '' : ' primary'}`}
+                            onClick={() => setPicked(picked === n.name ? null : n.name)}
+                            disabled={connecting}
+                            title={connecting ? WAIT : undefined}
+                          >
+                            {picked === n.name ? 'Cancel' : 'Open shell'}
+                          </button>
+                        )}
+                      </div>
+                      {kept && configuring === n.name ? (
+                        <div className="node-shell">
+                          <SshHostForm host={kept} onDone={() => setConfiguring(null)} />
+                        </div>
+                      ) : null}
+                      {configuring === n.name ? <NodeShellPanel node={n.name} /> : null}
+                      {picked === n.name ? (
+                        <div className="node-open">
+                          <div className="field">
+                            <label>Login as</label>
+                            <select className="select" value={n.user ?? user} onChange={(e) => setUser(e.target.value)} disabled={Boolean(n.user)}>
+                              {(n.user ? [n.user] : status.logins.length ? status.logins : [user]).map((l) => (
+                                <option key={l} value={l}>
+                                  {l}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="field">
+                            <label>Purpose (optional, shown on the session)</label>
+                            <input
+                              className="input"
+                              placeholder="e.g. Check disk usage on the runtime node"
+                              value={purpose}
+                              onChange={(e) => setPurpose(e.target.value)}
+                              onKeyDown={(e) => e.key === 'Enter' && void open(n)}
+                              autoFocus
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            className="btn primary"
+                            disabled={connecting}
+                            title={connecting && !opening ? WAIT : undefined}
+                            onClick={() => void open(n)}
+                          >
+                            {opening ? <Loader2 size={13} className="spin" /> : null} Open
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
             </>
+          ) : (
+            <div className="notice amber">
+              <KeyRound size={15} />
+              <span>{inst?.name} has no valid certificate. Press “tsh login”, approve MFA in the browser, and the nodes appear here.</span>
+            </div>
           )}
         </div>
       </div>

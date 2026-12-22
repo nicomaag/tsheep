@@ -218,7 +218,7 @@ if (!single) {
       if (e.type === 'attention') attention(e.title, e.body)
     })
     sessions.restore()
-    if (installations.list().length === 0) installations.discover()
+    if (config.installations().length === 0) installations.discover()
     void installations.refreshAll()
     await startMcp()
     createTray()

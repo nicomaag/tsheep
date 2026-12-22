@@ -22,13 +22,15 @@ const MAX_BODY = 1_000_000
  * How to work with tsheep, sent to every client when it connects, so the rules
  * need not be copied into each person's own instruction files.
  */
-const INSTRUCTIONS = `tsheep keeps Teleport shells (tsh ssh) open on the person's machine and shows them every command you run. Use it for any shell command on a Teleport node; never run "tsh ssh" yourself, each call would cost the person an MFA tap.
+const INSTRUCTIONS = `tsheep keeps Teleport shells (tsh ssh) and SSH shells (hosts from the person's ~/.ssh/config or kept in tsheep) open on the person's machine and shows them every command you run. Use it for any shell command on a Teleport node or an SSH host; never run "tsh ssh" or "ssh" yourself: the person would not see the commands, and each tsh call would cost them an MFA tap.
 
 Order of work:
 1. identify once, with your Claude Code session id (and root_session_id if another session started you), so the person sees where commands come from.
 2. list_installations. Certificate expired: call login, tell the person to approve the passkey prompt, then look at list_installations again. While it shows login_in_progress, wait. Do not start a second login, do not run tsh login yourself and do not open a session yet: two MFA prompts at once block each other.
 3. list_sessions, and reuse an open shell to the same target. Otherwise open_session with a real purpose and tell the person an MFA prompt is coming. Use mode "approve" for anything that touches production state. Leave sessions open; other Claude sessions share them and the idle timeout closes them.
 4. run, with a description that says plainly what the command does and why: it is the headline the person reads, and in approve mode what they decide on. If the answer is "denied", read the reason and do not retry the command unchanged.
+
+SSH hostes are the nodes of the installation "ssh": skip the login, open_session with installation "ssh" and the alias as node, no user and no MFA prompt. When the person wants a host added or changed, use save_ssh_host; never edit ~/.ssh/config for that.
 
 Rules:
 - Passwords, tokens and keys never go into a command. Write {{secret:NAME}}; tsheep asks the person for the value and removes it from the output.

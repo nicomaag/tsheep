@@ -1,6 +1,6 @@
-import { Check, ChevronDown, ChevronRight, Clock, Eye, EyeOff, KeyRound, Loader2, ShieldAlert, Square, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Clock, Eye, EyeOff, KeyRound, Loader2, Minus, ShieldAlert, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { Entry } from '@shared/types'
+import { SSH_ID, type Entry } from '@shared/types'
 import { Badge, ByChip, CopyButton, Dot, ModeToggle, ShellBadges, TopBar } from '../components/ui'
 import { Colored } from '../components/Colored'
 import { ago, clock, duration, stripAnsi } from '../format'
@@ -75,7 +75,7 @@ export function SessionView({ id }: { id: string }) {
               {session.state === 'connecting' ? (
                 <div className="notice amber" style={{ marginTop: 12 }}>
                   <Loader2 size={15} className="spin" />
-                  <span>Opening the shell. Teleport asks for MFA now, approve it in the browser or on your device. The shell waits up to three minutes.</span>
+                  <span>Opening the shell.{session.installationId === SSH_ID ? '' : ' Teleport asks for MFA now, approve it in the browser or on your device. The shell waits up to three minutes.'}</span>
                 </div>
               ) : null}
               {closed && session.error ? (
@@ -321,14 +321,17 @@ export function EntryCard({ entry, latest, where }: { entry: Entry; latest: bool
   const running = entry.status === 'running'
   const denied = entry.status === 'denied'
   const halted = entry.status === 'stopped' || entry.status === 'timeout'
+  // grep without a match, test: exit 1 and not a word is an answer, not an error.
+  const nothing = entry.status === 'failed' && entry.exitCode === 1 && !entry.stdout.trim() && !entry.stderr.trim()
+  const look = nothing ? 'nothing' : entry.status
   const ms = (entry.finishedAt ?? Date.now()) - entry.startedAt
   const [stopping, setStopping] = useState(false)
 
   return (
-    <article className={`entry ${entry.status}`}>
+    <article className={`entry ${look}`}>
       <div className="entry-head">
-        <span className={`entry-status ${entry.status}`}>
-          {running ? <Loader2 size={12} className="spin" /> : entry.status === 'done' ? <Check size={12} strokeWidth={2.5} /> : entry.status === 'timeout' ? <Clock size={12} /> : entry.status === 'stopped' ? <Square size={10} strokeWidth={2.5} /> : denied ? <ShieldAlert size={12} strokeWidth={2.5} /> : <X size={12} strokeWidth={2.5} />}
+        <span className={`entry-status ${look}`}>
+          {running ? <Loader2 size={12} className="spin" /> : entry.status === 'done' ? <Check size={12} strokeWidth={2.5} /> : entry.status === 'timeout' ? <Clock size={12} /> : entry.status === 'stopped' ? <Square size={10} strokeWidth={2.5} /> : denied ? <ShieldAlert size={12} strokeWidth={2.5} /> : nothing ? <Minus size={12} strokeWidth={2.5} /> : <X size={12} strokeWidth={2.5} />}
         </span>
         <div className="grow">
           <div className="entry-title">{entry.description}</div>
@@ -349,7 +352,10 @@ export function EntryCard({ entry, latest, where }: { entry: Entry; latest: bool
             {entry.exitCode !== null ? (
               <>
                 <span>·</span>
-                <span className={entry.exitCode === 0 ? '' : 'badge red'}>exit {entry.exitCode}</span>
+                <span className={entry.exitCode === 0 || nothing ? '' : 'badge red'}>
+                  exit {entry.exitCode}
+                  {nothing ? ', no output' : ''}
+                </span>
               </>
             ) : null}
             {entry.status === 'timeout' ? <span className="badge red">timed out</span> : null}

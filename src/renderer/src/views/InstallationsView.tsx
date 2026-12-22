@@ -1,13 +1,15 @@
 import { KeyRound, Loader2, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import type { AddInstallationInput, Installation } from '@shared/types'
+import { SSH_ID, type AddInstallationInput, type Installation } from '@shared/types'
 import { Badge, TopBar } from '../components/ui'
 import { until } from '../format'
 import { useStore } from '../store'
 
 export function InstallationsView() {
   const platform = useStore((s) => s.platform)
-  const installations = useStore((s) => s.installations)
+  const all = useStore((s) => s.installations)
+  // The SSH aliases have nothing to set up here.
+  const installations = all.filter((i) => i.id !== SSH_ID)
   const [discovering, setDiscovering] = useState(false)
   const [adding, setAdding] = useState(false)
   const [message, setMessage] = useState<string | null>(null)

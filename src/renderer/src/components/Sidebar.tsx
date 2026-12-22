@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Download, History, Plug, Server, Settings, X
 import { useState } from 'react'
 import iconDark from '../../../../resources/icon-dark.png'
 import iconLight from '../../../../resources/icon.png'
+import { SSH_ID } from '@shared/types'
 import { usePendingCounts, useSessionList, useStore, type View } from '../store'
 import { Dot } from './ui'
 
@@ -85,7 +86,7 @@ export function Sidebar() {
                 <span className="side-session-main">
                   <span className="side-session-target">{s.target}</span>
                   <span className="side-session-sub">
-                    {s.state === 'connecting' ? 'waiting for MFA' : s.state === 'pending' ? 'waiting for you' : s.openedBy} · {s.installationName}
+                    {s.state === 'connecting' ? (s.installationId === SSH_ID ? 'connecting' : 'waiting for MFA') : s.state === 'pending' ? 'waiting for you' : s.openedBy} · {s.installationName}
                   </span>
                 </span>
                 {pendingCounts[s.id] ? <span className="count purple">{pendingCounts[s.id]}</span> : unseen[s.id] ? <span className="count">{unseen[s.id]}</span> : null}

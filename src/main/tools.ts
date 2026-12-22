@@ -6,7 +6,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { ServerNotification } from '@modelcontextprotocol/sdk/types.js'
-import { ENV_KEY, matchNodeRule, nodeShellFor, type Entry } from '@shared/types'
+import { ENV_KEY, matchNodeRule, nodeShellFor, SSH_ID, type Entry } from '@shared/types'
 import { config, setNodeShell } from './config'
 import { installations } from './installations'
 import { log, tail } from './log'
@@ -14,6 +14,7 @@ import { loginState, startLogin } from './login'
 import { actorOf, identifyClient } from './mcp'
 import { secrets } from './secrets'
 import { resolveNode, sessions } from './sessions'
+import { removeSshHost, saveSshHost } from './ssh'
 
 function text(obj: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(obj, null, 2) }] }
@@ -133,7 +134,7 @@ export function registerTools(server: McpServer): void {
     {
       title: 'List tsh installations',
       description:
-        'The tsh binaries tsheep knows about, each with its Teleport cluster, whether it is logged in, until when, and which remote logins (users) the certificate allows. Start here.',
+        'The tsh binaries tsheep knows about, each with its Teleport cluster, whether it is logged in, until when, and which remote logins (users) the certificate allows. The entry "ssh" is not Teleport: its nodes are the SSH hosts from the person\'s ~/.ssh/config and those kept in tsheep (save_ssh_host), always logged in, no MFA. Start here.',
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -146,6 +147,7 @@ export function registerTools(server: McpServer): void {
           return {
             id: i.id,
             name: i.name,
+            type: i.id === SSH_ID ? 'ssh' : 'teleport',
             tsh_path: i.tshPath,
             teleport_home: i.teleportHome,
             proxy: i.proxy,
@@ -213,6 +215,7 @@ export function registerTools(server: McpServer): void {
     async (args) => {
       try {
         const inst = resolveInstallation(args.installation)
+        if (inst.id === SSH_ID) return fail('SSH hostes need no login. Open a session directly.')
         void startLogin(inst.id, args.user ?? null, args.auth ?? null)
         return text({ started: true, message: `tsh login started for ${inst.name}. Ask the person to approve the passkey prompt, then call list_installations.` })
       } catch (e) {
@@ -225,7 +228,7 @@ export function registerTools(server: McpServer): void {
     'list_nodes',
     {
       title: 'List nodes',
-      description: 'The nodes (servers) reachable through one installation, from `tsh ls`. Needs a valid login. `mode_rule` on a node says the person fixed sessions there to approve or free.',
+      description: 'The nodes (servers) reachable through one installation, from `tsh ls`. Needs a valid login. For the installation "ssh": the SSH hosts, each with the user it logs in as; kept_in says whether save_ssh_host can change it. `mode_rule` on a node says the person fixed sessions there to approve or free.',
       inputSchema: {
         installation: z.string().describe('Installation name or id'),
       },
@@ -242,9 +245,52 @@ export function registerTools(server: McpServer): void {
           logins: status?.logins ?? [],
           nodes: nodes.map((n) => {
             const s = nodeShellFor(config.settings().nodeShell, n.name)
-            return { name: n.name, addr: n.addr, labels: n.labels, mode_rule: matchNodeRule(rules, n.name)?.mode ?? null, login_shell: s.login, env: Object.keys(s.env) }
+            return { name: n.name, addr: n.addr, ...(n.user ? { user: n.user, kept_in: config.settings().sshHosts.some((h) => h.name === n.name) ? 'tsheep' : '~/.ssh/config' } : {}), labels: n.labels, mode_rule: matchNodeRule(rules, n.name)?.mode ?? null, login_shell: s.login, env: Object.keys(s.env) }
           }),
         })
+      } catch (e) {
+        return fail((e as Error).message)
+      }
+    },
+  )
+
+  server.registerTool(
+    'save_ssh_host',
+    {
+      title: 'Add or change an SSH host',
+      description:
+        'Keeps an SSH host in tsheep, next to the ones from ~/.ssh/config; it then is a node of the installation "ssh". Use when the person asks for it. A host with the same name is replaced as a whole; one from ~/.ssh/config cannot be changed here. A host you add or change is set to always approve; only the person can loosen that, on its row under Nodes. Keys only, no passwords.',
+      inputSchema: {
+        name: z.string().describe('Short name, e.g. "games"'),
+        host: z.string().describe('Host name or IP address'),
+        user: z.string().describe('Remote login'),
+        port: z.number().int().optional().describe('Default 22'),
+        identity_file: z.string().optional().describe('Path to the private key file on this machine. Omit for the default keys and the ssh-agent'),
+      },
+    },
+    async (args) => {
+      try {
+        const host = { name: args.name, host: args.host, user: args.user, port: args.port ?? 22, identityFile: args.identity_file ?? null }
+        saveSshHost(host, { approve: true })
+        sessions.applyRules()
+        return text({ saved: host, mode_rule: 'approve', note: 'Open it with open_session, installation "ssh". Every command there waits for the person until they change the mode on its row under Nodes.' })
+      } catch (e) {
+        return fail((e as Error).message)
+      }
+    },
+  )
+
+  server.registerTool(
+    'remove_ssh_host',
+    {
+      title: 'Remove an SSH host',
+      description: 'Removes an SSH host kept in tsheep. Only when the person asks for it. Hosts from ~/.ssh/config stay; open sessions stay open.',
+      inputSchema: { name: z.string() },
+    },
+    async (args) => {
+      try {
+        removeSshHost(args.name)
+        return text({ removed: args.name })
       } catch (e) {
         return fail((e as Error).message)
       }
@@ -267,11 +313,11 @@ export function registerTools(server: McpServer): void {
     {
       title: 'Open a shell session',
       description:
-        'Opens a shell on a node through an installation, or returns the open session for that target unless dedicated is true. A new shell triggers an MFA prompt on the person\'s machine: tell them to approve it; this call waits up to 3 minutes for that. Every command later goes through run with a description. Pass mode "approve" when the work touches production state, so the person confirms each command.',
+        'Opens a shell on a node through an installation, or returns the open session for that target unless dedicated is true. A new shell triggers an MFA prompt on the person\'s machine: tell them to approve it; this call waits up to 3 minutes for that. An alias of the installation "ssh" opens without MFA. Every command later goes through run with a description. Pass mode "approve" when the work touches production state, so the person confirms each command.',
       inputSchema: {
         installation: z.string().describe('Installation name or id'),
         node: z.string().describe('Node name as list_nodes shows it'),
-        user: z.string().describe('Remote login, e.g. "ubuntu". Must be one of the installation\'s logins'),
+        user: z.string().optional().describe('Remote login, e.g. "ubuntu". Must be one of the installation\'s logins. Leave out for an SSH host, which has its own'),
         purpose: z.string().min(8).max(200).describe('What this session is for, shown to the person, e.g. "Debug nginx container restarts"'),
         dedicated: z.boolean().optional().describe('Open a separate shell even if one to this target exists'),
         mode: z
@@ -283,7 +329,9 @@ export function registerTools(server: McpServer): void {
     async (args, extra) => {
       try {
         const inst = resolveInstallation(args.installation)
-        const target = `${args.user}@${args.node}`
+        const user = inst.id === SSH_ID ? (await resolveNode(inst.id, args.node)).user : args.user
+        if (!user) return fail('Give user: one of the logins list_installations shows.')
+        const target = `${user}@${args.node}`
         // Reuse matches the canonical target only; another spelling of the
         // same node falls through to open(), which resolves and reuses nothing.
         if (!args.dedicated) {
@@ -294,7 +342,7 @@ export function registerTools(server: McpServer): void {
             return text({ reused: true, session: publicSession(sessions.get(existing.id) ?? existing) })
           }
         }
-        const session = await sessions.open({ installationId: inst.id, node: args.node, user: args.user, purpose: args.purpose, mode: args.mode }, actorOf(extra.sessionId))
+        const session = await sessions.open({ installationId: inst.id, node: args.node, user, purpose: args.purpose, mode: args.mode }, actorOf(extra.sessionId))
         return text({ reused: false, session: publicSession(session) })
       } catch (e) {
         return fail((e as Error).message)
@@ -449,7 +497,7 @@ export function registerTools(server: McpServer): void {
     async (args) => {
       try {
         const inst = resolveInstallation(args.installation)
-        const node = await resolveNode(inst.id, args.node)
+        const { name: node } = await resolveNode(inst.id, args.node)
         const s = nodeShellFor(config.settings().nodeShell, node)
         return text({ node, login_shell: s.login, env: s.env, mode_rule: matchNodeRule(config.settings().nodeRules, node)?.mode ?? null })
       } catch (e) {
@@ -477,7 +525,7 @@ export function registerTools(server: McpServer): void {
     async (args) => {
       try {
         const inst = resolveInstallation(args.installation)
-        const node = await resolveNode(inst.id, args.node)
+        const { name: node } = await resolveNode(inst.id, args.node)
         // Where every command needs the person's OK, a variable such as
         // BASH_ENV or LD_PRELOAD would make an approved harmless command run
         // something else. So there only the person changes the settings.

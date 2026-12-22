@@ -35,3 +35,8 @@ export function stripAnsi(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r(?!\n)/g, '\n')
 }
+
+/** The message of a failed call to the main process, without Electron's "Error invoking remote method …". */
+export function ipcMessage(e: Error): string {
+  return e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}

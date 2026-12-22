@@ -1,10 +1,11 @@
 /**
  * The registered tsh installations and what tsh says about each one.
  */
-import type { AddInstallationInput, Installation, InstallationStatus, TshNode, UpdateInstallationInput } from '@shared/types'
+import { SSH_ID, type AddInstallationInput, type Installation, type InstallationStatus, type TshNode, type UpdateInstallationInput } from '@shared/types'
 import { config } from './config'
 import { discoverInstallations, readProfile } from './discovery'
 import { bus } from './events'
+import { sshInstallation, sshNodes, sshStatus } from './ssh'
 import { tshNodes, tshStatus } from './tsh'
 
 const statuses = new Map<string, InstallationStatus>()
@@ -12,20 +13,21 @@ const nodeCache = new Map<string, { at: number; nodes: TshNode[] }>()
 const NODE_CACHE_MS = 60_000
 
 function publishList(): void {
-  bus.publish({ type: 'installations', installations: config.installations() })
+  bus.publish({ type: 'installations', installations: installations.list() })
 }
 
 export const installations = {
+  /** The registered tsh installations, then the SSH hosts. */
   list(): Installation[] {
-    return config.installations()
+    return [...config.installations(), sshInstallation()]
   },
 
   get(id: string): Installation | null {
-    return config.installations().find((i) => i.id === id) ?? null
+    return this.list().find((i) => i.id === id) ?? null
   },
 
   byName(name: string): Installation | null {
-    return config.installations().find((i) => i.name.toLowerCase() === name.toLowerCase()) ?? null
+    return this.list().find((i) => i.name.toLowerCase() === name.toLowerCase()) ?? null
   },
 
   statuses(): InstallationStatus[] {
@@ -44,7 +46,7 @@ export const installations = {
       publishList()
       return existing
     }
-    if (list.some((i) => i.name.toLowerCase() === input.name.toLowerCase())) {
+    if (this.list().some((i) => i.name.toLowerCase() === input.name.toLowerCase())) {
       throw new Error(`An installation named "${input.name}" already exists`)
     }
     const profile = input.teleportHome ? readProfile(input.teleportHome) : { proxy: null, cluster: null }
@@ -96,7 +98,7 @@ export const installations = {
   async refresh(id: string): Promise<InstallationStatus> {
     const inst = this.get(id)
     if (!inst) throw new Error(`No installation with id ${id}`)
-    const status = await tshStatus(inst)
+    const status = id === SSH_ID ? sshStatus() : await tshStatus(inst)
     statuses.set(id, status)
     bus.publish({ type: 'installation-status', status })
     return status
@@ -109,6 +111,8 @@ export const installations = {
   async nodes(id: string, force = false): Promise<TshNode[]> {
     const inst = this.get(id)
     if (!inst) throw new Error(`No installation with id ${id}`)
+    // Read from local files, and a change there should show at once.
+    if (id === SSH_ID) return sshNodes()
     const cached = nodeCache.get(id)
     if (!force && cached && Date.now() - cached.at < NODE_CACHE_MS) return cached.nodes
     const nodes = await tshNodes(inst)

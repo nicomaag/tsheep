@@ -12,6 +12,7 @@ import type {
   Session,
   SessionMode,
   Settings,
+  SshHost,
   Snapshot,
   TshNode,
   UpdateInstallationInput,
@@ -40,6 +41,10 @@ export type TsheepApi = {
     login: (id: string, user: string | null) => Promise<string>
     nodes: (id: string, force?: boolean) => Promise<TshNode[]>
     setNodeShell: (node: string, patch: { login?: boolean; env?: Record<string, string | null> }) => Promise<NodeShell>
+  }
+  ssh: {
+    save: (host: SshHost, isNew: boolean) => Promise<void>
+    remove: (name: string) => Promise<void>
   }
   sessions: {
     open: (input: OpenSessionInput) => Promise<Session>

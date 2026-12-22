@@ -65,6 +65,8 @@ The server binds to 127.0.0.1 only and needs the token on every request.
 | `set_node_settings`     | Turn the login shell on or off, set or remove variables for a node   |
 | `list_secrets`          | Names of remembered secrets, usable as `{{secret:NAME}}` without asking |
 | `forget_secret`         | Drop a remembered secret; the next use asks again                    |
+| `save_ssh_host`         | Add or change an SSH host kept in tsheep; sets it to always approve  |
+| `remove_ssh_host`       | Remove an SSH host kept in tsheep                                    |
 | `close_session`         | Close a shell                                                        |
 
 ## Per-installation login
@@ -73,6 +75,24 @@ Each installation has a **login via** setting: passkey (passwordless, default, n
 password (`local` connector, tsheep opens a terminal window for it) or an SSO connector name.
 The MFA mode for `tsh ssh` is set next to it; use `browser` when the Teleport passkey lives in a
 password manager rather than the platform authenticator.
+
+## SSH hosts
+
+**Nodes** has a tab **ssh**, which Claude finds as the installation `ssh`. It holds two kinds:
+
+- **From `~/.ssh/config`:** the `Host` aliases. tsheep hands the alias to `ssh`, so user, port, key
+  and jump host come from your config. tsheep never writes to that file.
+- **Kept in tsheep:** hosts you add with **Add host** and change or remove under the cog on their
+  row, or that Claude maintains with `save_ssh_host` and `remove_ssh_host`. Whatever Claude adds or
+  changes is set to *always approve* until you pick another mode on its row.
+
+Mode rules, approvals, history and file transfer work as on Teleport nodes.
+
+- ssh cannot ask you anything here. Connect once in a terminal to accept a new host key; a key with
+  a passphrase has to be in the ssh-agent.
+- Left out: wildcard hosts, git hosts (`User git`), aliases from `Include` files, and aliases that
+  reach a Teleport node through a `tsh` ProxyCommand. Those nodes are in their tsh installation,
+  and a second name would get around their mode rules.
 
 ## Approve mode
 

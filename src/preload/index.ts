@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { AddInstallationInput, ApprovalAnswer, AppEvent, HistoryFilter, OpenSessionInput, SessionMode, Settings, UpdateInstallationInput } from '../shared/types'
+import type { AddInstallationInput, ApprovalAnswer, AppEvent, HistoryFilter, OpenSessionInput, SessionMode, Settings, SshHost, UpdateInstallationInput } from '../shared/types'
 
 const api = {
   snapshot: () => ipcRenderer.invoke(IPC.SNAPSHOT),
@@ -22,6 +22,10 @@ const api = {
     login: (id: string, user: string | null) => ipcRenderer.invoke(IPC.INSTALLATIONS_LOGIN, id, user),
     nodes: (id: string, force?: boolean) => ipcRenderer.invoke(IPC.NODES_LIST, id, force),
     setNodeShell: (node: string, patch: { login?: boolean; env?: Record<string, string | null> }) => ipcRenderer.invoke(IPC.NODES_SET_SHELL, node, patch),
+  },
+  ssh: {
+    save: (host: SshHost, isNew: boolean) => ipcRenderer.invoke(IPC.SSH_SAVE, host, isNew),
+    remove: (name: string) => ipcRenderer.invoke(IPC.SSH_REMOVE, name),
   },
   sessions: {
     open: (input: OpenSessionInput) => ipcRenderer.invoke(IPC.SESSIONS_OPEN, input),

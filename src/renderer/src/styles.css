@@ -889,6 +889,10 @@ code,
   background: var(--red-soft);
   color: #b3261e;
 }
+.entry-status.nothing {
+  background: var(--surface-2);
+  color: var(--muted);
+}
 .entry-status.running {
   background: var(--accent-soft);
   color: var(--accent);

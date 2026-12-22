@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { matchNodeRule, nodeShellFor, SECRET_PLACEHOLDER, type Actor, type ApprovalAnswer, type Entry, type Installation, type OpenSessionInput, type Session, type SessionMode, type SessionState } from '@shared/types'
+import { matchNodeRule, nodeShellFor, SECRET_PLACEHOLDER, SSH_ID, type Actor, type ApprovalAnswer, type Entry, type Installation, type OpenSessionInput, type Session, type SessionMode, type SessionState, type TshNode } from '@shared/types'
 import { answerApproval, askApproval } from './approvals'
 import { config } from './config'
 import { bus } from './events'
@@ -22,6 +22,7 @@ import { log, tail } from './log'
 import { scrub, Scrubber } from './scrub'
 import { secrets } from './secrets'
 import { Shell, type ShellResult } from './shell'
+import { sshShellArgs, sshTarget } from './ssh'
 import { tshEnv, tshShellArgs } from './tsh'
 
 /** How long a fresh shell gets for its MFA tap and login banner. */
@@ -123,8 +124,11 @@ export const sessions = {
     // tsh would also accept an IP, an FQDN or a node id. Rules match on the
     // node name, so the caller's spelling is resolved to the canonical name
     // from `tsh ls` first; the shell is opened to that name and nothing else.
-    const node = await resolveNode(inst.id, input.node)
-    const target = `${input.user}@${node}`
+    const found = await resolveNode(inst.id, input.node)
+    const node = found.name
+    // An SSH alias brings its own login; the caller's is not used.
+    const user = found.user ?? input.user
+    const target = `${user}@${node}`
     // A node rule replaces the default; an approve rule also locks. On top of
     // that the caller may only ever tighten, never loosen.
     const rule = matchNodeRule(config.settings().nodeRules, node)
@@ -135,7 +139,7 @@ export const sessions = {
       installationId: inst.id,
       installationName: inst.name,
       node,
-      user: input.user,
+      user,
       target,
       purpose: input.purpose,
       mode,
@@ -154,7 +158,7 @@ export const sessions = {
     entries.set(session.id, [])
     publish(session)
 
-    const args = tshShellArgs(inst, target)
+    const args = inst.id === SSH_ID ? sshShellArgs(node) : tshShellArgs(inst, target)
     const tag = { session: session.id, target, installation: inst.name }
     log('shell', 'connecting', { ...tag, tsh: inst.tshPath, args, by: openedBy.label })
     const shell = new Shell(inst.tshPath, args, tshEnv(inst))
@@ -174,6 +178,7 @@ export const sessions = {
       const probe = await shell.run(':', CONNECT_MS)
       if (probe.timedOut) {
         const said = tail(probe.stderr, 300)
+        if (inst.id === SSH_ID) throw new Error(`${node} did not answer within 3 minutes; the shell was not opened.${said ? `\nssh said: ${said}` : ''}`)
         throw new Error(`No MFA approval within 3 minutes; the shell was not opened. Ask the person to approve the prompt and try again.${said ? `\ntsh said: ${said}` : ''}`)
       }
       log('shell', 'connected', { ...tag, ms: Date.now() - session.createdAt, tsh_said: tail(probe.stderr, 300) })
@@ -183,7 +188,7 @@ export const sessions = {
       log('shell', 'not connected', { ...tag, ms: Date.now() - session.createdAt, error: (e as Error).message, tsh_said: tail(shell.stderrSoFar, 300) })
       shell.kill()
       session.state = 'closed'
-      session.error = describeFailure(inst, (e as Error).message)
+      session.error = describeFailure(inst, node, (e as Error).message)
       publish(session)
       if (!closedBefore) history.session(session)
       throw new Error(closedBefore ? `The shell was closed before it connected: ${session.error}` : session.error)
@@ -192,9 +197,9 @@ export const sessions = {
     // Commands run in bash when the node has it, so bash syntax works there;
     // with setsid a stop reaches everything a command started.
     const probe = await shell.run('command -v bash; command -v setsid; true', 20_000).catch(() => null)
-    const found = probe?.stdout ?? ''
-    if (/\/bash\s*$/m.test(found)) shell.interpreter = 'bash'
-    if (/\/setsid\s*$/m.test(found)) shell.group = true
+    const tools = probe?.stdout ?? ''
+    if (/\/bash\s*$/m.test(tools)) shell.interpreter = 'bash'
+    if (/\/setsid\s*$/m.test(tools)) shell.group = true
     // The shell may have ended during that probe; onDeath has closed the session then.
     if (shell.dead) throw new Error(session.error ?? 'shell closed')
     shell.ready = true
@@ -418,19 +423,20 @@ export const sessions = {
 }
 
 /**
- * The canonical node name for whatever the caller wrote: the name itself, the
+ * The node, with its canonical name, for whatever the caller wrote: the name itself, the
  * hostname or the address of a node `tsh ls` lists. Anything else is refused,
- * so a rule on the name cannot be dodged by another spelling.
+ * so a rule on the name cannot be dodged by another spelling. SSH aliases go
+ * by their name only: two of them may share an address with different logins.
  */
-export async function resolveNode(installationId: string, given: string): Promise<string> {
+export async function resolveNode(installationId: string, given: string): Promise<TshNode> {
   const wanted = given.trim().toLowerCase()
   const find = (nodes: Awaited<ReturnType<typeof installations.nodes>>) =>
-    nodes.find((n) => [n.name, n.hostname, n.addr, n.addr.split(':')[0]].some((v) => v && v.toLowerCase() === wanted))
+    nodes.find((n) => (installationId === SSH_ID ? [n.name] : [n.name, n.hostname, n.addr, n.addr.split(':')[0]]).some((v) => v && v.toLowerCase() === wanted))
   let node = find(await installations.nodes(installationId))
   // Not in the cached list: the node may be new, ask tsh once more.
   if (!node) node = find(await installations.nodes(installationId, true))
   if (!node) throw new Error(`"${given}" is not a node of this installation. Use a node name from list_nodes.`)
-  return node.name
+  return node
 }
 
 /** Marks the entry pending, brings a person to the window, waits for the answer. */
@@ -605,7 +611,15 @@ function touch(l: Live): void {
   l.idle = setTimeout(() => (l.current ? touch(l) : sessions.close(l.session.id, `idle for ${minutes} minutes`)), minutes * 60_000)
 }
 
-function describeFailure(inst: Installation, message: string): string {
+function describeFailure(inst: Installation, node: string, message: string): string {
+  if (inst.id === SSH_ID) {
+    if (/host key .*has changed/i.test(message)) {
+      return `${message}\nThe server shows another host key than before: reinstalled, or not the server it claims to be. Only the person can decide that; do not touch known_hosts.`
+    }
+    return /permission denied|host key verification/i.test(message)
+      ? `${message}\ntsheep cannot answer questions from ssh (password, key passphrase, unknown host key). For a new host, the person connects once in a terminal to accept its key: ssh ${sshTarget(node).map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}\nA key with a passphrase has to be in the ssh-agent.`
+      : message
+  }
   if (/expired|not logged in|certificate|login/i.test(message)) {
     return `${message}\nThe Teleport certificate may be expired. Log in again: ${inst.tshPath} login${inst.proxy ? ` --proxy=${inst.proxy}` : ''}`
   }
