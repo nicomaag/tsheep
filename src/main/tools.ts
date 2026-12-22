@@ -215,7 +215,7 @@ export function registerTools(server: McpServer): void {
     async (args) => {
       try {
         const inst = resolveInstallation(args.installation)
-        if (inst.id === SSH_ID) return fail('SSH hostes need no login. Open a session directly.')
+        if (inst.id === SSH_ID) return fail('SSH hosts need no login. Open a session directly.')
         void startLogin(inst.id, args.user ?? null, args.auth ?? null)
         return text({ started: true, message: `tsh login started for ${inst.name}. Ask the person to approve the passkey prompt, then call list_installations.` })
       } catch (e) {
@@ -259,7 +259,7 @@ export function registerTools(server: McpServer): void {
     {
       title: 'Add or change an SSH host',
       description:
-        'Keeps an SSH host in tsheep, next to the ones from ~/.ssh/config; it then is a node of the installation "ssh". Use when the person asks for it. A host with the same name is replaced as a whole; one from ~/.ssh/config cannot be changed here. A host you add or change is set to always approve; only the person can loosen that, on its row under Nodes. Keys only, no passwords.',
+        'Keeps an SSH host in tsheep, next to the ones from ~/.ssh/config; it then is a node of the installation "ssh". Use when the person asks for it. A host with the same name is replaced as a whole and its open shells are closed; one from ~/.ssh/config cannot be changed here. A host you add or change is set to always approve; only the person can loosen that, on its row under Nodes. Keys only, no passwords.',
       inputSchema: {
         name: z.string().describe('Short name, e.g. "games"'),
         host: z.string().describe('Host name or IP address'),
@@ -272,7 +272,7 @@ export function registerTools(server: McpServer): void {
       try {
         const host = { name: args.name, host: args.host, user: args.user, port: args.port ?? 22, identityFile: args.identity_file ?? null }
         saveSshHost(host, { approve: true })
-        sessions.applyRules()
+        sessions.closeSshHost(host.name)
         return text({ saved: host, mode_rule: 'approve', note: 'Open it with open_session, installation "ssh". Every command there waits for the person until they change the mode on its row under Nodes.' })
       } catch (e) {
         return fail((e as Error).message)
@@ -284,12 +284,13 @@ export function registerTools(server: McpServer): void {
     'remove_ssh_host',
     {
       title: 'Remove an SSH host',
-      description: 'Removes an SSH host kept in tsheep. Only when the person asks for it. Hosts from ~/.ssh/config stay; open sessions stay open.',
+      description: 'Removes an SSH host kept in tsheep. Only when the person asks for it. Hosts from ~/.ssh/config stay. Closes the shells open on that host.',
       inputSchema: { name: z.string() },
     },
     async (args) => {
       try {
         removeSshHost(args.name)
+        sessions.closeSshHost(args.name)
         return text({ removed: args.name })
       } catch (e) {
         return fail((e as Error).message)

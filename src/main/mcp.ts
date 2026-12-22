@@ -30,7 +30,7 @@ Order of work:
 3. list_sessions, and reuse an open shell to the same target. Otherwise open_session with a real purpose and tell the person an MFA prompt is coming. Use mode "approve" for anything that touches production state. Leave sessions open; other Claude sessions share them and the idle timeout closes them.
 4. run, with a description that says plainly what the command does and why: it is the headline the person reads, and in approve mode what they decide on. If the answer is "denied", read the reason and do not retry the command unchanged.
 
-SSH hostes are the nodes of the installation "ssh": skip the login, open_session with installation "ssh" and the alias as node, no user and no MFA prompt. When the person wants a host added or changed, use save_ssh_host; never edit ~/.ssh/config for that.
+SSH hosts are the nodes of the installation "ssh": skip the login, open_session with installation "ssh" and the alias as node, no user and no MFA prompt. When the person wants a host added or changed, use save_ssh_host; never edit ~/.ssh/config for that.
 
 Rules:
 - Passwords, tokens and keys never go into a command. Write {{secret:NAME}}; tsheep asks the person for the value and removes it from the output.

@@ -46,6 +46,8 @@ export function saveSshHost(host: SshHost, opts: { isNew?: boolean; approve?: bo
   if (!/^[A-Za-z0-9][A-Za-z0-9.:_-]*$/.test(host.host)) throw new Error(`"${host.host}" is not a host name or address.`)
   if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(host.user)) throw new Error(`"${host.user}" is not a user name.`)
   if (!Number.isInteger(host.port) || host.port < 1 || host.port > 65535) throw new Error('The port is a number from 1 to 65535.')
+  // Even looking at a network path would send the Windows login to that server.
+  if (host.identityFile && /^[\\/]{2}/.test(host.identityFile)) throw new Error('The key file has to be on this machine, not on a network path.')
   if (host.identityFile && !existsSync(expandHome(host.identityFile))) throw new Error(`There is no key file ${host.identityFile}.`)
   if (fileAliases().some((n) => same(n, host.name))) throw new Error(`"${host.name}" is in ~/.ssh/config already. Change it there, or take another name.`)
   if (opts.isNew && managedHost(host.name)) throw new Error(`There is a host "${host.name}" already.`)
@@ -103,9 +105,14 @@ export function sshShellArgs(name: string): string[] {
   return ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=30', ...sshTarget(name), '/bin/sh', '-s']
 }
 
-/** What to give ssh for this host, also shown to the person to connect once by hand. */
-export function sshTarget(name: string): string[] {
+function sshTarget(name: string): string[] {
   const h = managedHost(name)
   if (!h) return [name]
   return ['-p', String(h.port), ...(h.identityFile ? ['-i', expandHome(h.identityFile)] : []), `${h.user}@${h.host}`]
+}
+
+/** The command with which the person accepts a new host key by hand. No key file: not needed for that. */
+export function sshByHand(name: string): string {
+  const h = managedHost(name)
+  return h ? `ssh -p ${h.port} ${h.user}@${h.host}` : `ssh ${name}`
 }

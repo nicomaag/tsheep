@@ -22,7 +22,7 @@ import { log, tail } from './log'
 import { scrub, Scrubber } from './scrub'
 import { secrets } from './secrets'
 import { Shell, type ShellResult } from './shell'
-import { sshShellArgs, sshTarget } from './ssh'
+import { sshByHand, sshShellArgs } from './ssh'
 import { tshEnv, tshShellArgs } from './tsh'
 
 /** How long a fresh shell gets for its MFA tap and login banner. */
@@ -417,6 +417,14 @@ export const sessions = {
     bus.publish({ type: 'session-removed', sessionId })
   },
 
+  /** After an SSH host changed or went: its open shells still lead to the old server. */
+  closeSshHost(name: string): void {
+    for (const l of live.values()) {
+      const s = l.session
+      if (s.installationId === SSH_ID && s.node.toLowerCase() === name.toLowerCase() && s.state !== 'closed') this.close(s.id, 'the SSH host was changed or removed')
+    }
+  },
+
   closeAll(): void {
     for (const id of live.keys()) this.close(id, 'tsheep quit')
   },
@@ -617,7 +625,7 @@ function describeFailure(inst: Installation, node: string, message: string): str
       return `${message}\nThe server shows another host key than before: reinstalled, or not the server it claims to be. Only the person can decide that; do not touch known_hosts.`
     }
     return /permission denied|host key verification/i.test(message)
-      ? `${message}\ntsheep cannot answer questions from ssh (password, key passphrase, unknown host key). For a new host, the person connects once in a terminal to accept its key: ssh ${sshTarget(node).map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}\nA key with a passphrase has to be in the ssh-agent.`
+      ? `${message}\ntsheep cannot answer questions from ssh (password, key passphrase, unknown host key). For a new host, the person connects once in a terminal to accept its key: ${sshByHand(node)}\nA key with a passphrase has to be in the ssh-agent.`
       : message
   }
   if (/expired|not logged in|certificate|login/i.test(message)) {

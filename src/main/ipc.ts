@@ -63,8 +63,14 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.NODES_SET_SHELL, (_e, node: string, patch: { login?: boolean; env?: Record<string, string | null> }) => setNodeShell(node, patch))
   ipcMain.handle(IPC.NODES_LIST,(_e, id: string, force?: boolean) => installations.nodes(id, Boolean(force)))
 
-  ipcMain.handle(IPC.SSH_SAVE, (_e, host: SshHost, isNew: boolean) => saveSshHost(host, { isNew }))
-  ipcMain.handle(IPC.SSH_REMOVE, (_e, name: string) => removeSshHost(name))
+  ipcMain.handle(IPC.SSH_SAVE, (_e, host: SshHost, isNew: boolean) => {
+    saveSshHost(host, { isNew })
+    sessions.closeSshHost(host.name)
+  })
+  ipcMain.handle(IPC.SSH_REMOVE, (_e, name: string) => {
+    removeSshHost(name)
+    sessions.closeSshHost(name)
+  })
 
   ipcMain.handle(IPC.SESSIONS_OPEN, (_e, input: OpenSessionInput) => sessions.open(input, { label: 'ui', claudeSessionId: null, repo: null, branch: null, ownLabel: null, ownSessionId: null }))
   ipcMain.handle(IPC.SESSIONS_CLOSE, (_e, id: string, remove?: boolean) => (remove ? sessions.remove(id) : sessions.close(id, 'closed in tsheep')))
