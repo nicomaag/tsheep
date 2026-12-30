@@ -38,9 +38,14 @@ function load(): ConfigFile {
       settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
       token: parsed.token || newToken(),
     }
+    if (!parsed.token) save()
   } catch (e) {
     configDiagnostics.error = (e as Error).message
     file = { installations: [], settings: { ...DEFAULT_SETTINGS }, token: newToken() }
+    // First start: written at once. Without a tsh to discover nothing else
+    // would save it, and the token Claude was given would change on every start.
+    // A file that is there but unreadable is left alone.
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') save()
   }
   return file
 }

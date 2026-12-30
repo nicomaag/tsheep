@@ -9,14 +9,26 @@ exit code.
 
 Windows: run `tsheep-<version>-win-x64.exe` (unsigned, so SmartScreen asks once; "More info" →
 "Run anyway"). Installing over an existing version keeps your data, Start Menu entry and taskbar
-pin. macOS: open the DMG and drag tsheep to Applications; it is unsigned, so the first start is
-right-click → Open. Installers come from the GitHub release or from a build of your own:
+pin. macOS: open the DMG and drag tsheep to Applications; it is signed ad hoc, not notarised, so
+a downloaded copy is blocked once: allow it under System Settings → Privacy & Security → "Open
+Anyway". One you built yourself starts right away. Installers come from the GitHub release or from a build of your own:
 
 ```
 pnpm install
 pnpm package:win      # release/tsheep-<version>-win-x64.exe
 pnpm package:mac      # release/tsheep-<version>-mac-<arch>.dmg (run on a Mac)
 ```
+
+Building needs Node 22.12 or newer and pnpm 10. On a Mac with an older Node, next to it:
+
+```
+brew install node@24
+export PATH="$(brew --prefix node@24)/bin:$PATH"
+npx pnpm@10 install
+npx pnpm@10 package:mac
+```
+
+tsh is not needed for SSH hosts; those work right after the first start.
 
 ## Develop
 
