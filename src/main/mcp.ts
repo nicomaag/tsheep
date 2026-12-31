@@ -34,7 +34,7 @@ SSH hosts are the nodes of the installation "ssh": skip the login, open_session 
 
 Rules:
 - Passwords, tokens and keys never go into a command. Write {{secret:NAME}}; tsheep asks the person for the value and removes it from the output.
-- Anything longer than a few minutes runs with background: true and is followed with get_command; stop_command ends it. A running command holds its session.
+- Anything longer than a few minutes runs with background: true and is followed with get_command; stop_command ends it. A running command holds its session and later ones queue behind it. If you cannot wait, open a further shell to the same target with open_session and dedicated: true, and close it when you are done; never stop someone else's command to get a free shell.
 - Files go through upload and download, not base64 through run.
 - A missing variable such as KUBECONFIG is fixed once with set_node_settings, not exported in every command.
 - When you test something, send only harmless, read-only commands.`

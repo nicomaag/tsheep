@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight, Download, History, Plug, Server, Settings, X
 import { useState } from 'react'
 import iconDark from '../../../../resources/icon-dark.png'
 import iconLight from '../../../../resources/icon.png'
-import { SSH_ID } from '@shared/types'
+import { sessionLabel, SSH_ID } from '@shared/types'
 import { usePendingCounts, useSessionList, useStore, type View } from '../store'
 import { Dot } from './ui'
 
@@ -84,7 +84,7 @@ export function Sidebar() {
               <button key={s.id} type="button" className={`side-item side-session${is({ kind: 'session', id: s.id })}`} onClick={() => setView({ kind: 'session', id: s.id })}>
                 <Dot session={s} />
                 <span className="side-session-main">
-                  <span className="side-session-target">{s.target}</span>
+                  <span className="side-session-target">{sessionLabel(s)}</span>
                   <span className="side-session-sub">
                     {s.state === 'connecting' ? (s.installationId === SSH_ID ? 'connecting' : 'waiting for MFA') : s.state === 'pending' ? 'waiting for you' : s.openedBy} · {s.installationName}
                   </span>
@@ -129,7 +129,7 @@ export function Sidebar() {
                       >
                         {picked ? <input type="checkbox" className="side-check" checked={picked.has(s.id)} readOnly tabIndex={-1} /> : <Dot session={s} />}
                         <span className="side-session-main">
-                          <span className="side-session-target muted">{s.target}</span>
+                          <span className="side-session-target muted">{sessionLabel(s)}</span>
                           <span className="side-session-sub">{s.entryCount} commands</span>
                         </span>
                       </button>

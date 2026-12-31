@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { matchNodeRule, nodeShellFor, SECRET_PLACEHOLDER, SSH_ID, type Actor, type ApprovalAnswer, type Entry, type Installation, type OpenSessionInput, type Session, type SessionMode, type SessionState, type TshNode } from '@shared/types'
+import { matchNodeRule, nodeShellFor, SECRET_PLACEHOLDER, sessionLabel, SSH_ID, type Actor, type ApprovalAnswer, type Entry, type Installation, type OpenSessionInput, type Session, type SessionMode, type SessionState, type TshNode } from '@shared/types'
 import { answerApproval, askApproval } from './approvals'
 import { config } from './config'
 import { bus } from './events'
@@ -108,14 +108,17 @@ export const sessions = {
     return [...entries.values()].flat().sort((a, b) => a.seq - b.seq)
   },
 
-  /** A live session on the same installation and target, if any. */
+  /** A live session on the same installation and target, if any; one whose shell is free before a busy one. */
   find(installationId: string, target: string): Session | null {
-    for (const l of live.values()) {
-      if (l.session.installationId === installationId && l.session.target === target && l.session.state !== 'closed') {
-        return { ...l.session }
-      }
-    }
-    return null
+    const rank: Record<SessionState, number> = { ready: 0, pending: 1, busy: 2, connecting: 3, closed: 4 }
+    const [best] = openOn(installationId, (s) => s.target === target).sort((a, b) => Number(Boolean(a.current)) - Number(Boolean(b.current)) || rank[a.session.state] - rank[b.session.state])
+    return best ? { ...best.session } : null
+  },
+
+  /** The command that holds the session's shell right now. */
+  current(sessionId: string): Entry | null {
+    const id = live.get(sessionId)?.current
+    return id ? this.entry(id) : null
   },
 
   async open(input: OpenSessionInput, openedBy: Actor): Promise<Session> {
@@ -133,7 +136,13 @@ export const sessions = {
     // that the caller may only ever tighten, never loosen.
     const rule = matchNodeRule(config.settings().nodeRules, node)
     const base = rule?.mode ?? config.settings().defaultMode
-    const mode: SessionMode = base === 'approve' || input.mode === 'approve' ? 'approve' : 'free'
+    // A second shell must not be a way around the person's switch on the first.
+    const siblings = openOn(inst.id, (s) => s.node === node)
+    const guarded = siblings.some((l) => l.session.mode === 'approve')
+    const mode: SessionMode = base === 'approve' || input.mode === 'approve' || guarded ? 'approve' : 'free'
+    const taken = new Set(siblings.filter((l) => l.session.target === target).map((l) => l.session.number ?? 1))
+    let number = 1
+    while (taken.has(number)) number++
     const session: Session = {
       id: config.newId(),
       installationId: inst.id,
@@ -141,6 +150,7 @@ export const sessions = {
       node,
       user,
       target,
+      number,
       purpose: input.purpose,
       mode,
       lockedBy: rule?.mode === 'approve' ? rule.pattern : null,
@@ -305,7 +315,9 @@ export const sessions = {
       const sum = createHash('sha256').update(data).digest('hex')
       const r = q(remotePath)
       const part = q(`${remotePath}.tsheep-part`)
-      const first = await shell.script(`if [ -e ${r} ] && [ ${overwrite ? 1 : 0} = 0 ]; then echo ${q(`${remotePath} exists; pass overwrite to replace it`)} >&2; false; else : > ${part}; fi`, 30_000)
+      // `true >`, not `: >`: in dash a failed redirection on a special builtin
+      // (a missing folder, no permission) ends the whole shell.
+      const first = await shell.script(`if [ -e ${r} ] && [ ${overwrite ? 1 : 0} = 0 ]; then echo ${q(`${remotePath} exists; pass overwrite to replace it`)} >&2; false; else true > ${part}; fi`, 30_000)
       if (first.code !== 0) return { ...first, stdout: '' }
       const b64 = data.toString('base64')
       for (let i = 0; i < b64.length; i += CHUNK_B64) {
@@ -457,7 +469,7 @@ async function waitForPerson(l: Live, entry: Entry, needs: { approval: boolean; 
   publish(l.session)
   publishEntry(entry)
   const what = needs.secrets.length ? `needs ${needs.secrets.length === 1 ? `the secret ${needs.secrets[0]}` : `${needs.secrets.length} secrets`}` : 'wants to run a command'
-  bus.publish({ type: 'attention', sessionId: l.session.id, entryId: entry.id, title: `${by} ${what} on ${l.session.target}`, body: entry.description })
+  bus.publish({ type: 'attention', sessionId: l.session.id, entryId: entry.id, title: `${by} ${what} on ${sessionLabel(l.session)}`, body: entry.description })
   const answer = await askApproval(entry.id, waitMs)
   // Read afresh: the shell may have been closed while we waited.
   const closedMeanwhile = (l.session.state as SessionState) === 'closed'
@@ -476,6 +488,11 @@ function finishDenied(l: Live, entry: Entry, reason: string | null): Entry {
   publishEntry(entry)
   history.entry(entry)
   return { ...entry }
+}
+
+/** The sessions of one installation that are not closed and match. */
+function openOn(installationId: string, match: (s: Session) => boolean): Live[] {
+  return [...live.values()].filter((l) => l.session.installationId === installationId && l.session.state !== 'closed' && match(l.session))
 }
 
 function openLive(sessionId: string): Live {

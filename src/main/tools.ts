@@ -314,13 +314,13 @@ export function registerTools(server: McpServer): void {
     {
       title: 'Open a shell session',
       description:
-        'Opens a shell on a node through an installation, or returns the open session for that target unless dedicated is true. A new shell triggers an MFA prompt on the person\'s machine: tell them to approve it; this call waits up to 3 minutes for that. An alias of the installation "ssh" opens without MFA. Every command later goes through run with a description. Pass mode "approve" when the work touches production state, so the person confirms each command.',
+        'Opens a shell on a node through an installation, or returns the open session for that target (a free one before a busy one) unless dedicated is true. If the answer shows busy_with, a command holds that shell and yours would wait behind it: call again with dedicated: true when you cannot wait. A new shell triggers an MFA prompt on the person\'s machine: tell them to approve it; this call waits up to 3 minutes for that. An alias of the installation "ssh" opens without MFA. Every command later goes through run with a description. Pass mode "approve" when the work touches production state, so the person confirms each command.',
       inputSchema: {
         installation: z.string().describe('Installation name or id'),
         node: z.string().describe('Node name as list_nodes shows it'),
         user: z.string().optional().describe('Remote login, e.g. "ubuntu". Must be one of the installation\'s logins. Leave out for an SSH host, which has its own'),
         purpose: z.string().min(8).max(200).describe('What this session is for, shown to the person, e.g. "Debug nginx container restarts"'),
-        dedicated: z.boolean().optional().describe('Open a separate shell even if one to this target exists'),
+        dedicated: z.boolean().optional().describe('Open a further shell even if one to this target exists, e.g. because a long command holds it. On Teleport it costs the person another MFA tap. It asks for approval if another open shell on the node does'),
         mode: z
           .enum(['free', 'approve'])
           .optional()
@@ -589,6 +589,12 @@ export function registerTools(server: McpServer): void {
   )
 }
 
+/** What holds the shell, so a client can decide between waiting and a further shell. */
+function busyWith(sessionId: string) {
+  const e = sessions.current(sessionId)
+  return e ? { busy_with: { entry_id: e.id, description: e.description, by: e.by, running_ms: Date.now() - e.startedAt } } : {}
+}
+
 function publicSession(s: ReturnType<typeof sessions.list>[number]) {
   return {
     id: s.id,
@@ -596,11 +602,13 @@ function publicSession(s: ReturnType<typeof sessions.list>[number]) {
     node: s.node,
     user: s.user,
     target: s.target,
+    number: s.number ?? 1,
     purpose: s.purpose,
     mode: s.mode,
     locked_to_approve_by: s.lockedBy,
     shell: s.interpreter ?? null,
     state: s.state,
+    ...busyWith(s.id),
     opened_by: s.openedBy,
     opened_by_claude_session: s.openedByClaudeId,
     created_at: new Date(s.createdAt).toISOString(),

@@ -65,6 +65,8 @@ export type Session = {
   user: string
   /** user@node, what tsh ssh gets. */
   target: string
+  /** 2, 3, … for a further shell on a target that already had one open. */
+  number?: number
   purpose: string
   mode: SessionMode
   /** The node rule that fixes this session to approve, when one does. */
@@ -80,6 +82,11 @@ export type Session = {
   /** Why it is closed, when it is. */
   error: string | null
   entryCount: number
+}
+
+/** How a session is called on screen: "ubuntu@web-1", and "ubuntu@web-1 #2" for a second shell there. */
+export function sessionLabel(s: Pick<Session, 'target' | 'number'>): string {
+  return (s.number ?? 1) > 1 ? `${s.target} #${s.number}` : s.target
 }
 
 export type EntryStatus = 'pending' | 'running' | 'done' | 'failed' | 'timeout' | 'stopped' | 'denied'

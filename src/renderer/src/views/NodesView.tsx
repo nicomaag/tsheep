@@ -1,6 +1,6 @@
 import { ArrowRight, KeyRound, Loader2, Plus, RefreshCw, Search, Server, Settings2, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { ENV_KEY, matchNodeRule, nodeShellFor, SSH_ID, type TshNode } from '@shared/types'
+import { ENV_KEY, matchNodeRule, nodeShellFor, sessionLabel, SSH_ID, type TshNode } from '@shared/types'
 import { Badge, TopBar } from '../components/ui'
 import { ipcMessage, until } from '../format'
 import { useSessionList, useStore } from '../store'
@@ -270,7 +270,7 @@ export function NodesView() {
                 <div className="notice amber">
                   <Loader2 size={15} className="spin" />
                   <span className="grow">
-                    Connecting to {pendingShell.target}{pendingShell.installationId === SSH_ID ? '' : ', waiting for your MFA approval'}. Other shells can be opened once this one is connected.
+                    Connecting to {sessionLabel(pendingShell)}{pendingShell.installationId === SSH_ID ? '' : ', waiting for your MFA approval'}. Other shells can be opened once this one is connected.
                   </span>
                   <button type="button" className="btn sm" onClick={() => void window.tsheep.sessions.close(pendingShell.id)}>
                     Cancel
@@ -319,11 +319,11 @@ export function NodesView() {
                               className="btn icon sm ghost"
                               onClick={() => setPicked(n.name)}
                               disabled={connecting}
-                              title={connecting ? WAIT : 'Open another shell on this node, e.g. as another login'}
+                              title={connecting ? WAIT : 'Open another shell on this node, e.g. while a command holds the first'}
                             >
                               <Plus size={14} />
                             </button>
-                            <button type="button" className="btn sm" onClick={() => setView({ kind: 'session', id: existing.id })} title={`${existing.target} · ${existing.purpose}`}>
+                            <button type="button" className="btn sm" onClick={() => setView({ kind: 'session', id: existing.id })} title={`${sessionLabel(existing)} · ${existing.purpose}`}>
                               Go to session <ArrowRight size={13} />
                             </button>
                           </>

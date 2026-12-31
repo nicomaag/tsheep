@@ -68,7 +68,7 @@ The server binds to 127.0.0.1 only and needs the token on every request.
 | `login`                 | Start `tsh login` (passwordless by default, passkey prompt)          |
 | `list_nodes`            | Nodes of one installation, from `tsh ls`                             |
 | `list_sessions`         | Open shells with purpose, mode and who opened them                   |
-| `open_session`          | Open a shell, or reuse the open one for that target                  |
+| `open_session`          | Open a shell, or reuse the open one for that target; `dedicated: true` opens a further one |
 | `run`                   | One command with a mandatory description; stdout, stderr, exit code. `background: true` returns an entry id at once |
 | `get_command`           | Status and output tail of a command, optionally waiting for it to end |
 | `stop_command`          | Stop a running or queued command; the shell stays open                |
@@ -135,7 +135,10 @@ later. The shell stays open. Only if the command still does not end is the shell
 
 Long jobs (dumps, restores, rollouts) go with `background: true`, up to 24 hours; Claude
 follows them with `get_command`. A running command holds its shell, the next ones queue behind
-it, so parallel work takes a second session.
+it. If that takes too long, open another shell to the same server: **Another shell** in the
+session's header, the **+** on its row under Nodes, or Claude with `dedicated: true`. The further
+ones are called `#2`, `#3`. On Teleport each costs an MFA tap. If one open shell on a node is on
+**Approve each**, a new one there starts that way too.
 
 Above the timeline of each session you can type commands yourself. They run like Claude's,
 with the node's settings, and need no approval, since you are the one who would approve them.

@@ -1,22 +1,27 @@
-import { Check, ChevronDown, ChevronRight, Clock, Eye, EyeOff, KeyRound, Loader2, Minus, ShieldAlert, Square, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Clock, Eye, EyeOff, KeyRound, Loader2, Minus, Plus, ShieldAlert, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { SSH_ID, type Entry } from '@shared/types'
+import { sessionLabel, SSH_ID, type Entry } from '@shared/types'
 import { Badge, ByChip, CopyButton, Dot, ModeToggle, ShellBadges, TopBar } from '../components/ui'
 import { Colored } from '../components/Colored'
-import { ago, clock, duration, stripAnsi } from '../format'
-import { useEntriesFor, useStore } from '../store'
+import { ago, clock, duration, ipcMessage, stripAnsi } from '../format'
+import { useEntriesFor, useSessionList, useStore } from '../store'
 import { Composer } from './Composer'
 
 export function SessionView({ id }: { id: string }) {
   const platform = useStore((s) => s.platform)
   const session = useStore((s) => s.sessions[id])
   const entries = useEntriesFor(id)
+  const setView = useStore((s) => s.setView)
+  // One MFA prompt at a time, as in the Nodes view.
+  const connecting = useSessionList().some((s) => s.state === 'connecting')
+  const [openError, setOpenError] = useState<string | null>(null)
   const [, tick] = useState(0)
 
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 500)
     return () => clearInterval(t)
   }, [])
+  useEffect(() => setOpenError(null), [id])
 
   if (!session) {
     return (
@@ -30,6 +35,17 @@ export function SessionView({ id }: { id: string }) {
   }
 
   const closed = session.state === 'closed'
+  /** A further shell on the same target, for when a command holds this one. */
+  const openAnother = async () => {
+    setOpenError(null)
+    try {
+      const next = await window.tsheep.sessions.open({ installationId: session.installationId, node: session.node, user: session.user, purpose: session.purpose, mode: session.mode })
+      setView({ kind: 'session', id: next.id })
+    } catch (e) {
+      const message = ipcMessage(e as Error)
+      setOpenError(message.includes('closed in tsheep') ? null : message)
+    }
+  }
   const pending = entries.filter((e) => e.status === 'pending').sort((a, b) => a.seq - b.seq)
   const rest = entries.filter((e) => e.status !== 'pending')
 
@@ -38,12 +54,23 @@ export function SessionView({ id }: { id: string }) {
       <TopBar
         title={
           <span className="row">
-            <Dot session={session} inline /> {session.target}
+            <Dot session={session} inline /> {sessionLabel(session)}
           </span>
         }
         platform={platform}
       >
         {!closed ? <ModeToggle mode={session.mode} lockedBy={session.lockedBy} onChange={(mode) => void window.tsheep.sessions.setMode(session.id, mode)} /> : null}
+        {!closed ? (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => void openAnother()}
+            disabled={connecting}
+            title={connecting ? 'Another shell is still connecting.' : `Open another shell on ${session.target}, e.g. while a command holds this one`}
+          >
+            <Plus size={13} /> Another shell
+          </button>
+        ) : null}
         {!closed ? (
           <button type="button" className="btn sm danger" onClick={() => void window.tsheep.sessions.close(session.id)}>
             <X size={13} /> Close shell
@@ -59,7 +86,7 @@ export function SessionView({ id }: { id: string }) {
         <div className="content">
           <div className="session-head">
             <div className="grow">
-              <h2>{session.target}</h2>
+              <h2>{sessionLabel(session)}</h2>
               <div className="session-meta row wrap">
                 <Badge>{session.installationName}</Badge>
                 <Badge tone={session.mode === 'free' ? 'green' : 'purple'}>
@@ -76,6 +103,14 @@ export function SessionView({ id }: { id: string }) {
                 <div className="notice amber" style={{ marginTop: 12 }}>
                   <Loader2 size={15} className="spin" />
                   <span>Opening the shell.{session.installationId === SSH_ID ? '' : ' Teleport asks for MFA now, approve it in the browser or on your device. The shell waits up to three minutes.'}</span>
+                </div>
+              ) : null}
+              {openError ? (
+                <div className="notice red" style={{ marginTop: 12 }}>
+                  <X size={15} />
+                  <span className="selectable" style={{ whiteSpace: 'pre-wrap' }}>
+                    The other shell did not open: {openError}
+                  </span>
                 </div>
               ) : null}
               {closed && session.error ? (
