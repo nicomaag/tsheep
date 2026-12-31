@@ -90,7 +90,7 @@
       <div><dt>One MFA tap per server</dt><dd>Teleport asks once when the shell opens. After that, Claude can run any number of commands in it.</dd></div>
       <div><dt>Your SSH hosts are already there</dt><dd>tsheep reads the aliases in <code>~/.ssh/config</code> and never writes to that file. You can add more hosts in the app.</dd></div>
       <div><dt>Claude never sees your passwords</dt><dd>It writes <code>{{secret:DB_PASSWORD}}</code>. tsheep asks you for the value, puts it in when the command runs and removes it from the output.</dd></div>
-      <div><dt>Stop a command, keep the shell</dt><dd>End a command that hangs. The shell stays open for the next one.</dd></div>
+      <div><dt>A blocked shell stops nobody</dt><dd>End a command that hangs and keep the shell, or open another shell to the same server next to it.</dd></div>
       <div><dt>Long jobs and files</dt><dd>Database dumps and rollouts run in the background for up to 24 hours. Files up to 100 MB go through the same shell, checked with SHA-256.</dd></div>
       <div><dt>Look up what happened</dt><dd>Search past commands by text, server or who ran them, and export them for a ticket.</dd></div>
     </dl>
@@ -112,15 +112,15 @@
 
 <section class="load" id="download">
   <div class="wrap">
-    <h2>Download tsheep 0.3.12</h2>
+    <h2>Download tsheep 0.3.13</h2>
     <table>
-      <tr><th scope="row">Mac with Apple silicon<small>M1 or newer, DMG, 130 MB</small></th><td><a class="btn" href="/download/tsheep-0.3.12-mac-arm64.dmg" aria-label="Download for Mac with Apple silicon">Download</a></td></tr>
-      <tr><th scope="row">Mac with Intel<small>DMG, 137 MB</small></th><td><a class="btn" href="/download/tsheep-0.3.12-mac-x64.dmg" aria-label="Download for Mac with Intel">Download</a></td></tr>
-      <tr><th scope="row">Windows<small>64-bit installer, 127 MB, from GitHub</small></th><td><a class="btn" href="https://github.com/nicomaag/tsheep/releases/download/v0.3.12/tsheep-0.3.12-win-x64.exe" aria-label="Download for Windows">Download</a></td></tr>
+      <tr><th scope="row">Mac with Apple silicon<small>M1 or newer, DMG, 130 MB</small></th><td><a class="btn" href="https://github.com/nicomaag/tsheep/releases/download/v0.3.13/tsheep-0.3.13-mac-arm64.dmg" aria-label="Download for Mac with Apple silicon">Download</a></td></tr>
+      <tr><th scope="row">Mac with Intel<small>DMG, 137 MB</small></th><td><a class="btn" href="https://github.com/nicomaag/tsheep/releases/download/v0.3.13/tsheep-0.3.13-mac-x64.dmg" aria-label="Download for Mac with Intel">Download</a></td></tr>
+      <tr><th scope="row">Windows<small>64-bit installer, 127 MB</small></th><td><a class="btn" href="https://github.com/nicomaag/tsheep/releases/download/v0.3.13/tsheep-0.3.13-win-x64.exe" aria-label="Download for Windows">Download</a></td></tr>
     </table>
     <div class="notes">
       <p>The apps are not signed with a paid certificate, so your system warns you once. On a Mac, open System Settings, then Privacy &amp; Security, and choose Open Anyway. On Windows, choose More info, then Run anyway.</p>
-      <p>You can check the Mac files against their <a href="/download/SHA256SUMS">SHA-256 sums</a>, or <a href="https://github.com/nicomaag/tsheep#install">build tsheep yourself</a>.</p>
+      <p>The files come from GitHub. You can check them against their <a href="https://github.com/nicomaag/tsheep/releases/download/v0.3.13/SHA256SUMS">SHA-256 sums</a>, or <a href="https://github.com/nicomaag/tsheep#install">build tsheep yourself</a>.</p>
     </div>
   </div>
 </section>
