@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tsheep: see every command Claude runs on your servers</title>
+<meta name="description" content="tsheep keeps your SSH and Teleport shells open, hands them to Claude Code and shows you every command live. Free and open source, for macOS and Windows.">
+<meta property="og:title" content="tsheep: see every command Claude runs on your servers">
+<meta property="og:description" content="Keeps your SSH and Teleport shells open for Claude Code and shows you every command live.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tsheep.dev/">
+<meta property="og:image" content="https://tsheep.dev/img/timeline-light.png">
+<link rel="canonical" href="https://tsheep.dev/">
+<meta name="theme-color" content="#cfe8fd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#020d33" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="img/icon.png">
+<link rel="preload" href="fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="ask.js" defer></script>
+</head>
+<body>
+<div class="scene">
+  <header class="wrap bar">
+    <a class="brand" href="/">
+      <picture><source srcset="img/icon-dark.png" media="(prefers-color-scheme: dark)"><img src="img/icon.png" alt="" width="36" height="36"></picture>
+      tsheep
+    </a>
+    <a class="opt" href="#setup">Setup</a>
+    <a href="#download">Download</a>
+    <a href="https://github.com/nicomaag/tsheep">GitHub</a>
+  </header>
+
+  <svg class="tower" viewBox="0 0 330 900" aria-hidden="true" fill="currentColor">
+    <circle cx="165" cy="22" r="20"/><rect x="156" y="36" width="18" height="44"/>
+    <rect x="50" y="70" width="230" height="52" rx="26"/><path d="M72 112h186l8 26H64z"/>
+    <path d="M26 150C70 128 260 128 304 150c26 13 26 44 6 58l-44 104c-6 14-20 18-32 20H96c-12-2-26-6-32-20L20 208C0 194 0 163 26 150z"/>
+    <path class="glass" d="M44 200l58-9 10 86-42 2zM118 189q47-4 94 0l-8 88h-78zM228 191l58 9-26 79-42-2z"/>
+    <path d="M104 325h122c-6 90 12 160 30 235l60 340H14l60-340c18-75 36-145 30-235z"/>
+  </svg>
+
+  <main class="wrap pitch">
+    <h1>Claude runs the commands. You see every one.</h1>
+    <p>tsheep keeps your SSH and Teleport shells open and hands them to Claude Code. Each command shows up live: what it is for, what exactly runs, and what came back.</p>
+    <div class="gets">
+      <a class="btn" href="#download">Download tsheep</a>
+      <a class="btn quiet" href="https://github.com/nicomaag/tsheep">Read the source</a>
+    </div>
+    <p class="soft" style="font-size:1rem">Free, MIT licensed, for macOS and Windows.</p>
+  </main>
+
+  <svg class="hills" viewBox="0 0 1440 430" preserveAspectRatio="none" aria-hidden="true">
+    <path class="far" d="M0 120C200 60 420 190 700 170S1200 20 1440 60V430H0z"/>
+    <path class="mid" d="M0 230C260 170 460 270 760 260S1250 130 1440 170V430H0z"/>
+    <path class="near" d="M0 350C360 260 1080 260 1440 350V430H0z"/>
+  </svg>
+  <div class="wrap shot">
+    <picture>
+      <source srcset="img/timeline-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="img/timeline-light.png" width="2360" height="1520" alt="The tsheep window: a shell on web-1 with three commands Claude ran, each with its description, the command and its output. A second shell on db-prod is waiting for an answer.">
+    </picture>
+  </div>
+</div>
+
+<section>
+  <div class="wrap ask">
+    <div>
+      <h2>Make production ask you first</h2>
+      <p class="lead">Set a rule such as <code>*prod*</code> and every command there stops and asks you first. Run it, or deny it and say why. Claude reads your reason and looks for another way.</p>
+      <p class="lead soft">Servers without a rule can run freely. You decide per server.</p>
+    </div>
+    <div class="strip" id="ask" data-state="waiting">
+      <h3>Deletes shopping carts nobody touched for 90 days</h3>
+      <p class="who soft">Claude asks to run this on db-prod</p>
+      <pre><code>psql -d shop -c "DELETE FROM carts WHERE updated_at &lt; now() - interval '90 days'"</code></pre>
+      <output aria-live="polite">
+        <div class="row">
+          <button class="btn" type="button" data-answer="ran">Run it</button>
+          <button class="btn quiet" type="button" data-answer="denied">Deny</button>
+        </div>
+        <p class="soft" style="margin-top:.7rem;font-size:.9rem">Try it. No database is connected to this page.</p>
+      </output>
+    </div>
+  </div>
+</section>
+
+<section class="does">
+  <div class="wrap">
+    <h2>One open shell instead of a new login each time</h2>
+    <dl>
+      <div><dt>One MFA tap per server</dt><dd>Teleport asks once when the shell opens. After that, Claude can run any number of commands in it.</dd></div>
+      <div><dt>Your SSH hosts are already there</dt><dd>tsheep reads the aliases in <code>~/.ssh/config</code> and never writes to that file. You can add more hosts in the app.</dd></div>
+      <div><dt>Claude never sees your passwords</dt><dd>It writes <code>{{secret:DB_PASSWORD}}</code>. tsheep asks you for the value, puts it in when the command runs and removes it from the output.</dd></div>
+      <div><dt>Stop a command, keep the shell</dt><dd>End a command that hangs. The shell stays open for the next one.</dd></div>
+      <div><dt>Long jobs and files</dt><dd>Database dumps and rollouts run in the background for up to 24 hours. Files up to 100 MB go through the same shell, checked with SHA-256.</dd></div>
+      <div><dt>Look up what happened</dt><dd>Search past commands by text, server or who ran them, and export them for a ticket.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="setup">
+  <div class="wrap">
+    <h2>Set up in three steps</h2>
+    <ol class="steps">
+      <li><div><h3>Install tsheep and start it</h3><p>If you can already reach a server with <code>ssh</code> and a key, it works in tsheep too.</p></div></li>
+      <li><div><h3>Connect Claude Code</h3><p>The app shows this command with your own token under Connect Claude. Run it once.</p>
+        <pre><code>claude mcp add --transport http --scope user tsheep http://127.0.0.1:47830/mcp --header "Authorization: Bearer &lt;token&gt;"</code></pre></div></li>
+      <li><div><h3>Ask for something in a new Claude session</h3><p>For example: “Find out why the shop on web-1 answers with 502.” Then watch the commands come in.</p></div></li>
+    </ol>
+    <p class="lead soft">tsheep listens on your own machine only and has no account and no tracking. The output of a command goes to Claude, because Claude needs it to continue.</p>
+  </div>
+</section>
+
+<section class="load" id="download">
+  <div class="wrap">
+    <h2>Download tsheep 0.3.12</h2>
+    <table>
+      <tr><th scope="row">Mac with Apple silicon<small>M1 or newer, DMG, 130 MB</small></th><td><a class="btn" href="/download/tsheep-0.3.12-mac-arm64.dmg" aria-label="Download for Mac with Apple silicon">Download</a></td></tr>
+      <tr><th scope="row">Mac with Intel<small>DMG, 137 MB</small></th><td><a class="btn" href="/download/tsheep-0.3.12-mac-x64.dmg" aria-label="Download for Mac with Intel">Download</a></td></tr>
+      <tr><th scope="row">Windows<small>64-bit installer, 127 MB, from GitHub</small></th><td><a class="btn" href="https://github.com/nicomaag/tsheep/releases/download/v0.3.12/tsheep-0.3.12-win-x64.exe" aria-label="Download for Windows">Download</a></td></tr>
+    </table>
+    <div class="notes">
+      <p>The apps are not signed with a paid certificate, so your system warns you once. On a Mac, open System Settings, then Privacy &amp; Security, and choose Open Anyway. On Windows, choose More info, then Run anyway.</p>
+      <p>You can check the Mac files against their <a href="/download/SHA256SUMS">SHA-256 sums</a>, or <a href="https://github.com/nicomaag/tsheep#install">build tsheep yourself</a>.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p class="soft">tsheep is an independent project by Nico Maag. It is not affiliated with Anthropic or Teleport.</p>
+    <a href="https://github.com/nicomaag/tsheep">GitHub</a>
+    <a href="https://legal.nicoma.ag/tsheep/">Privacy</a>
+    <a href="https://legal.nicoma.ag/#imp">Legal notice</a>
+  </div>
+</footer>
+</body>
+</html>

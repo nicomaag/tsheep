@@ -1,0 +1,18 @@
+# /docker/apps/tsheep on the server. Caddy reads the labels and gets the certificates.
+services:
+  tsheep-site:
+    image: nginx:alpine
+    container_name: tsheep-site
+    restart: unless-stopped
+    volumes:
+      - ./html:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - shared-net
+    labels:
+      caddy: tsheep.dev, www.tsheep.dev, tsheep.nicoma.ag
+      caddy.reverse_proxy: "{{upstreams 80}}"
+
+networks:
+  shared-net:
+    external: true
